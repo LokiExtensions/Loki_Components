@@ -2,6 +2,7 @@
 
 namespace Loki\Components\Util\Controller;
 
+use Laminas\Stdlib\Parameters;
 use Magento\Framework\App\Request\Http;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\RequestInterface;
@@ -12,6 +13,8 @@ use Loki\Components\Util\Security\AjaxSignature;
 
 class RequestDataLoader
 {
+    private const UNSIGNED_PARAMS = ['isAjax', 'form_key'];
+
     public function __construct(
         private readonly RequestInterface $request,
         private readonly Ajax $ajax,
@@ -102,9 +105,23 @@ class RequestDataLoader
         $request->setControllerModule((string)$requestData->getControllerModule());
         $request->setActionName((string)$requestData->getActionName());
 
-        $params = array_merge($this->request->getParams(), (array)$requestData->getParams());
-        $this->request->setParams($params);
+        $this->restrictToSignedParams($request, (array)$requestData->getParams());
         $request->setParam('currentUri', $requestUri);
+    }
+
+    /**
+     * Only signed parameters (plus a few technical ones) are allowed, so that a request can not sneak in extra
+     * parameters via the query string or POST body
+     */
+    private function restrictToSignedParams(HttpRequest $request, array $signedParams): void
+    {
+        $allowedUnsignedParams = array_flip(self::UNSIGNED_PARAMS);
+        $unsignedParams = array_intersect_key($request->getParams(), $allowedUnsignedParams);
+
+        $request->setQuery(new Parameters(array_intersect_key($request->getQuery()->toArray(), $allowedUnsignedParams)));
+        $request->setPost(new Parameters(array_intersect_key($request->getPost()->toArray(), ['payload' => true])));
+        $request->clearParams();
+        $request->setParams(array_merge($signedParams, $unsignedParams));
     }
 
     private function sanitize(array $requestData = []): array
@@ -120,33 +137,33 @@ class RequestDataLoader
             }
         }
 
-        if (false === is_array($requestData['updates']) || count($requestData['updates']) > $this->maximumUpdates) {
+        $requestData['pageHandles'] ??= [];
+        $requestData['request'] ??= [];
+        foreach (['targets', 'handles', 'pageHandles', 'updates', 'request'] as $arrayField) {
+            if (false === is_array($requestData[$arrayField])) {
+                throw new RuntimeException('Invalid '.$arrayField.' in request');
+            }
+        }
+
+        if (count($requestData['updates']) > $this->maximumUpdates) {
             throw new RuntimeException('Too many updates in request');
         }
 
-        if (isset($requestData['targets'])) {
-            $requestData['targets'] = $this->sanitizeTargets($requestData['targets']);
-        }
-
-        if (isset($requestData['handles'])) {
-            $requestData['handles'] = $this->sanitizeHandlers($requestData['handles']);
-        }
-
+        $requestData['targets'] = $this->sanitizeNames($requestData['targets'], '/([^a-zA-Z0-9\-_.]+)/');
+        $requestData['handles'] = $this->sanitizeNames($requestData['handles'], '/([^a-zA-Z0-9\-_]+)/');
 
         return $requestData;
     }
 
-    private function sanitizeTargets(array $targets): array
+    private function sanitizeNames(array $names, string $disallowedCharacters): array
     {
-        return array_map(function ($target) {
-            return preg_replace('/([^a-zA-Z0-9\-_.]+)/', '', (string)$target);
-        }, $targets);
-    }
+        $sanitizedNames = [];
+        foreach ($names as $name) {
+            if (is_string($name) || is_int($name)) {
+                $sanitizedNames[] = (string)preg_replace($disallowedCharacters, '', (string)$name);
+            }
+        }
 
-    private function sanitizeHandlers(array $handlers): array
-    {
-        return array_map(function ($handler) {
-            return preg_replace('/([^a-zA-Z0-9\-_]+)/', '', (string)$handler);
-        }, $handlers);
+        return $sanitizedNames;
     }
 }

@@ -8,6 +8,7 @@ use Loki\Components\Util\Security\AjaxSignature;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\TestFramework\Fixture\AppArea;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Loki\Components\Util\Ajax;
@@ -216,7 +217,43 @@ class RequestDataLoaderTest extends TestCase
         $requestDataLoader->mergeRequestParams();
 
         $this->assertSame('42', $httpRequest->getParam('id'));
-        $this->assertSame('live', $httpRequest->getParam('extra'));
+        $this->assertNull($httpRequest->getParam('extra'));
+    }
+
+    public function testMergeRequestParamsDropsUnsignedQueryAndPostParams()
+    {
+        $httpRequest = $this->getHttpRequest();
+        $httpRequest->setQueryValue(['order_id' => '5', 'isAjax' => 'true', 'form_key' => 'abc']);
+        $requestDataLoader = $this->getRequestDataLoader(
+            $this->getSignedRequestData(['params' => ['id' => '42']]),
+            $this->getValidHeaders(),
+            $httpRequest
+        );
+        $httpRequest->setPostValue('customer_id', '7');
+
+        $requestDataLoader->mergeRequestParams();
+
+        $this->assertNull($httpRequest->getParam('order_id'));
+        $this->assertNull($httpRequest->getParam('customer_id'));
+        $this->assertArrayNotHasKey('order_id', $httpRequest->getParams());
+        $this->assertArrayNotHasKey('customer_id', $httpRequest->getParams());
+        $this->assertSame('42', $httpRequest->getParam('id'));
+        $this->assertSame('true', $httpRequest->getParam('isAjax'));
+        $this->assertSame('abc', $httpRequest->getParam('form_key'));
+    }
+
+    public function testMergeRequestParamsKeepsMultipartPayload()
+    {
+        $requestData = $this->getSignedRequestData(['params' => ['id' => '42']]);
+        $requestDataLoader = $this->getMultipartRequestDataLoader([
+            'payload' => json_encode($requestData),
+            'customer_id' => '7',
+        ]);
+
+        $requestDataLoader->mergeRequestParams();
+
+        $this->assertSame([], $requestDataLoader->load()['updates']);
+        $this->assertSame('42', $requestDataLoader->load()['request']['params']['id']);
     }
 
     public function testSignedCurrentUriParamDoesNotOverruleRequestUri()
@@ -242,6 +279,63 @@ class RequestDataLoaderTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Too many updates in request');
         $requestDataLoader->load();
+    }
+
+    #[DataProvider('getInvalidFieldTypes')]
+    public function testLoadWithInvalidFieldType(string $field, mixed $value): void
+    {
+        $requestData = $this->getEmptyRequestData();
+        $requestData[$field] = $value;
+        $requestData['signature'] = $this->getAjaxSignature()->sign([
+            'handles' => $requestData['handles'],
+            'pageHandles' => $requestData['pageHandles'],
+            'request' => $requestData['request'],
+        ]);
+        $requestDataLoader = $this->getRequestDataLoader($requestData, $this->getValidHeaders());
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Invalid '.$field.' in request');
+        $requestDataLoader->load();
+    }
+
+    public static function getInvalidFieldTypes(): array
+    {
+        return [
+            'targets as string' => ['targets', 'foo'],
+            'handles as string' => ['handles', 'default'],
+            'page handles as string' => ['pageHandles', '1column'],
+            'request as string' => ['request', 'foo'],
+        ];
+    }
+
+    public function testLoadWithoutPageHandles(): void
+    {
+        $requestData = $this->getEmptyRequestData();
+        unset($requestData['pageHandles']);
+        $requestData['signature'] = $this->getAjaxSignature()->sign([
+            'handles' => [],
+            'pageHandles' => [],
+            'request' => [],
+        ]);
+
+        $data = $this->getRequestDataLoader($requestData, $this->getValidHeaders())->load();
+        $this->assertSame([], $data['pageHandles']);
+    }
+
+    public function testLoadSkipsNonScalarTargetsAndHandles(): void
+    {
+        $requestData = $this->getEmptyRequestData();
+        $requestData['targets'] = ['foo', ['bar'], 'baz<script>'];
+        $requestData['handles'] = ['default', ['nested']];
+        $requestData['signature'] = $this->getAjaxSignature()->sign([
+            'handles' => $requestData['handles'],
+            'pageHandles' => [],
+            'request' => [],
+        ]);
+
+        $data = $this->getRequestDataLoader($requestData, $this->getValidHeaders())->load();
+        $this->assertSame(['foo', 'bazscript'], $data['targets']);
+        $this->assertSame(['default'], $data['handles']);
     }
 
     private function getSignedRequestData(array $request): array

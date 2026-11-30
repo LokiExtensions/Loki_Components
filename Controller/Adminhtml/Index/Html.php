@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Loki\Components\Controller\Adminhtml\Index;
 
 use Exception;
+use InvalidArgumentException;
+use RuntimeException;
 use Loki\Components\Component\ComponentInterface;
 use Loki\Components\Component\ComponentRegistry;
 use Loki\Components\Util\Controller\ComponentUpdate;
@@ -22,6 +24,7 @@ use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Controller\Result\Json as JsonResult;
 use Magento\Framework\Controller\Result\JsonFactory as JsonResultFactory;
 use Magento\Framework\Controller\ResultInterface;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Framework\View\LayoutInterface;
 use Loki\Components\Config\Config;
@@ -31,11 +34,13 @@ use Loki\Components\Exception\NoBlockFoundException;
 use Loki\Components\Exception\NoComponentFoundException;
 use Loki\Components\Exception\RedirectException;
 use Loki\Components\Util\Controller\AllowedTargets;
+use Loki\Components\Util\Controller\FormKeyHeader;
 use Loki\Components\Util\Controller\LayoutLoader;
 use Loki\Components\Util\Controller\RepositoryDispatcher;
 use Loki\Components\Util\Controller\RenderFlag;
 use Loki\Components\Util\Controller\RequestDataLoader;
 use Loki\Components\Util\Controller\TargetRenderer;
+use Loki\Components\Util\Security\RedirectUrl;
 use Psr\Log\LoggerInterface;
 
 class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInterface
@@ -58,15 +63,22 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
         private readonly Messages $messages,
         private readonly ComponentUpdateFactory $componentUpdateFactory,
         private readonly RenderFlag $renderFlag,
-        private readonly AllowedTargets $allowedTargets
+        private readonly AllowedTargets $allowedTargets,
+        private readonly FormKeyHeader $formKeyHeader,
+        private readonly RedirectUrl $redirectUrl
     ) {
         parent::__construct($context);
     }
 
     public function execute(): ResultInterface|ResponseInterface
     {
-        $data = $this->requestDataLoader->load();
-        $this->requestDataLoader->mergeRequestParams();
+        try {
+            $data = $this->requestDataLoader->load();
+            $this->requestDataLoader->mergeRequestParams();
+        } catch (RuntimeException $exception) {
+            return $this->getInvalidRequestResult($exception->getMessage());
+        }
+
         $layout = $this->layoutLoader->load($data['handles'], $data['pageHandles'], true);
 
         $updates = $this->enrichUpdates($data['updates'], $layout);
@@ -89,7 +101,7 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
 
             } catch (Exception $exception) {
                 $this->logger->critical($exception);
-                $this->addGlobalException($exception);
+                $this->addExceptionMessage($exception);
             }
         }
 
@@ -105,10 +117,8 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
 
         if ($this->allowRendering($data)) {
             try {
-                $htmlParts = $this->targetRenderer->render(
-                    $layout,
-                    $this->allowedTargets->filter($data['targets'], $componentUpdates)
-                );
+                $targets = $this->allowedTargets->filter($data['targets'], $componentUpdates);
+                $htmlParts = $this->targetRenderer->render($layout, $this->filterTargetsByAcl($layout, $targets));
             } catch (RedirectException $redirectException) {
                 return $this->getJsonRedirect($redirectException);
             }
@@ -193,11 +203,18 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
             $this->messageManager->addErrorMessage($message);
         }
 
+        $url = $this->redirectUrl->sanitize($redirectException->getUrl());
+        if ($url === '') {
+            $this->logger->warning('Unsafe redirect URL dropped: '.$redirectException->getUrl());
+        }
+
         $json = $this->jsonResultFactory->create()->setData([
-            'redirect' => $redirectException->getUrl(),
+            'redirect' => $url,
         ]);
 
-        $json->setHeader('X-Loki-Redirect', $redirectException->getUrl());
+        if ($url !== '') {
+            $json->setHeader('X-Loki-Redirect', $url);
+        }
 
         return $json;
     }
@@ -246,19 +263,51 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
         return $json;
     }
 
-    private function addGlobalException(Exception $exception): void
+    private function filterTargetsByAcl(LayoutInterface $layout, array $targets): array
     {
-        $error = $exception->getMessage();
+        return array_values(array_filter($targets, function (string $target) use ($layout) {
+            $block = $layout->getBlock($target);
+            if (false === $block instanceof AbstractBlock) {
+                return true;
+            }
 
-        if ($this->config->isDebug()
-            && $this->appState->getMode() === AppState::MODE_DEVELOPER
-        ) {
-            $error .= '<br/> [' . $exception->getFile() . ' line '
-                . $exception->getLine() . '] <br/>';
-            $error .= $exception->getTraceAsString();
+            $aclResource = $block->getData('acl_resource');
+            if (false === is_string($aclResource) || $aclResource === '') {
+                return true;
+            }
+
+            return $this->authorization->isAllowed($aclResource);
+        }));
+    }
+
+    private function getInvalidRequestResult(string $message): HtmlResult
+    {
+        $result = $this->htmlResultFactory->create();
+        $result->setHttpResponseCode(400);
+        $result->setContents($message);
+
+        return $result;
+    }
+
+    private function addExceptionMessage(Exception $exception): void
+    {
+        if ($exception instanceof LocalizedException || $exception instanceof InvalidArgumentException) {
+            $this->messageManager->addErrorMessage(__($exception->getMessage()));
+
+            return;
         }
 
-        $this->messageManager->addErrorMessage($error);
+        if ($this->config->isDebug() && $this->appState->getMode() === AppState::MODE_DEVELOPER) {
+            $this->messageManager->addErrorMessage(
+                $exception->getMessage().' ['.$exception->getFile().' line '.$exception->getLine().']'
+            );
+
+            return;
+        }
+
+        $this->messageManager->addErrorMessage(
+            __('Something went wrong while processing your request. Please try again.')
+        );
     }
 
     public function createCsrfValidationException(
@@ -269,6 +318,8 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
 
     public function validateForCsrf(RequestInterface $request): ?bool
     {
+        $this->formKeyHeader->copyToParam($request);
+
         return $this->_processUrlKeys();
     }
 }

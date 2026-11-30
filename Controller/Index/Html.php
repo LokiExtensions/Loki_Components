@@ -35,6 +35,7 @@ use Loki\Components\Util\Controller\RepositoryDispatcher;
 use Loki\Components\Util\Controller\RenderFlag;
 use Loki\Components\Util\Controller\RequestDataLoader;
 use Loki\Components\Util\Controller\TargetRenderer;
+use Loki\Components\Util\Security\RedirectUrl;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Magento\Framework\Message\ManagerInterface as MessageManager;
@@ -57,7 +58,8 @@ class Html implements HttpPostActionInterface, CsrfAwareActionInterface
         private readonly FormKeyHeader $formKeyHeader,
         private readonly Messages $messages,
         private readonly RenderFlag $renderFlag,
-        private readonly AllowedTargets $allowedTargets
+        private readonly AllowedTargets $allowedTargets,
+        private readonly RedirectUrl $redirectUrl
     ) {
     }
 
@@ -212,11 +214,18 @@ class Html implements HttpPostActionInterface, CsrfAwareActionInterface
             $this->messageManager->addErrorMessage($message);
         }
 
+        $url = $this->redirectUrl->sanitize($redirectException->getUrl());
+        if ($url === '') {
+            $this->logger->warning('Unsafe redirect URL dropped: '.$redirectException->getUrl());
+        }
+
         $json = $this->jsonResultFactory->create()->setData([
-            'redirect' => $redirectException->getUrl(),
+            'redirect' => $url,
         ]);
 
-        $json->setHeader('X-Loki-Redirect', $redirectException->getUrl());
+        if ($url !== '') {
+            $json->setHeader('X-Loki-Redirect', $url);
+        }
 
         return $json;
     }

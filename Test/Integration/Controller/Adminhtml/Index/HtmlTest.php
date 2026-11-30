@@ -6,6 +6,7 @@ use Laminas\Http\Header\GenericHeader;
 use Laminas\Http\Headers;
 use Laminas\Stdlib\Parameters;
 use Loki\Components\Controller\Adminhtml\Index\Html;
+use Loki\Components\Exception\RedirectException;
 use Loki\Components\Test\Integration\Dummy\DummyRepository;
 use Loki\Components\Test\Integration\Dummy\DummyRepositoryStorage;
 use Loki\Components\Test\Integration\Traits\RegisterTestComponents;
@@ -21,10 +22,13 @@ use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\AuthorizationInterface;
 use Loki\Components\Util\Controller\LayoutLoader;
 use Magento\Framework\Controller\Result\Json;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Message\ManagerInterface as MessageManager;
 use Magento\Framework\View\Element\AbstractBlock;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\AppIsolation;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 #[AppArea('adminhtml')]
 class HtmlTest extends TestCase
@@ -35,6 +39,7 @@ class HtmlTest extends TestCase
     private const BLOCK_MARKER = 'loki-components-messages';
     private const ACL_RESOURCE = 'Loki_Components::index';
     private const BLOCK_ACL_RESOURCE = 'Magento_Sales::sales';
+    private const TARGET_BLOCK_NAME = 'loki.script.message-transfer';
 
     protected function setUp(): void
     {
@@ -227,6 +232,115 @@ class HtmlTest extends TestCase
         $this->assertTrue($this->getCsrfController(false)->validateForCsrf($this->getRequest()));
     }
 
+    #[AppIsolation(true)]
+    public function testAcceptsValidFormKeyFromHeader(): void
+    {
+        $formKey = ObjectManager::getInstance()->get(FormKey::class)->getFormKey();
+        $request = $this->getRequest();
+        $request->setMethod(HttpRequest::METHOD_POST);
+        $request->setQuery(new Parameters(['isAjax' => 'true']));
+        $headers = new Headers();
+        $headers->addHeader(GenericHeader::fromString('X-Magento-Form-Key: '.$formKey));
+        $request->setHeaders($headers);
+
+        $this->assertTrue($this->getCsrfController(true)->validateForCsrf($request));
+    }
+
+    #[AppIsolation(true)]
+    public function testHidesInternalExceptionMessages(): void
+    {
+        $this->getStorage()->throwOnSave(self::BLOCK_NAME, new RuntimeException('SQLSTATE[42S02]: Table "secret" not found'));
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
+
+        $messageManager = $this->createMock(MessageManager::class);
+        $messageManager->expects($this->once())
+            ->method('addErrorMessage')
+            ->with($this->callback(
+                fn ($message) => (string)$message === 'Something went wrong while processing your request. Please try again.'
+            ));
+
+        $this->getControllerWithMessageManager($messageManager)->execute();
+    }
+
+    #[AppIsolation(true)]
+    public function testShowsUserFacingExceptionMessages(): void
+    {
+        $this->getStorage()->throwOnSave(self::BLOCK_NAME, new LocalizedException(__('Invalid value')));
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
+
+        $messageManager = $this->createMock(MessageManager::class);
+        $messageManager->expects($this->once())
+            ->method('addErrorMessage')
+            ->with($this->callback(fn ($message) => (string)$message === 'Invalid value'));
+
+        $this->getControllerWithMessageManager($messageManager)->execute();
+    }
+
+    #[AppIsolation(true)]
+    public function testRedirectExceptionWithUnsafeUrlDoesNotRedirect(): void
+    {
+        $redirectException = (new RedirectException())->setUrl('javascript:alert(document.domain)');
+        $this->getStorage()->throwOnSave(self::BLOCK_NAME, $redirectException);
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
+
+        $result = $this->getController(true)->execute();
+        $this->assertInstanceOf(Json::class, $result);
+
+        $response = ObjectManager::getInstance()->create(HttpResponse::class);
+        $result->renderResult($response);
+        $this->assertSame(['redirect' => ''], json_decode((string)$response->getBody(), true));
+    }
+
+    #[AppIsolation(true)]
+    public function testDoesNotRenderTargetsWithDisallowedAclResource(): void
+    {
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']], [
+            self::BLOCK_NAME,
+            self::TARGET_BLOCK_NAME,
+        ]);
+
+        $authorization = $this->createMock(AuthorizationInterface::class);
+        $authorization->method('isAllowed')->willReturnCallback(
+            fn (string $resource) => $resource !== self::BLOCK_ACL_RESOURCE
+        );
+
+        $result = ObjectManager::getInstance()->create(Html::class, [
+            'authorization' => $authorization,
+            'layoutLoader' => $this->getLayoutLoaderWithBlockAclResource(self::BLOCK_ACL_RESOURCE, self::TARGET_BLOCK_NAME),
+        ])->execute();
+
+        $response = ObjectManager::getInstance()->create(HttpResponse::class);
+        $result->renderResult($response);
+        $body = (string)$response->getBody();
+        $this->assertStringContainsString(self::BLOCK_MARKER, $body);
+        $this->assertStringNotContainsString('text/x-loki-messages', $body);
+    }
+
+    #[AppIsolation(true)]
+    public function testRejectsInvalidPayloadWithBadRequest(): void
+    {
+        $this->getRequest()->setContent('not-json');
+
+        $result = $this->getController(true)->execute();
+        $response = ObjectManager::getInstance()->create(HttpResponse::class);
+        $result->renderResult($response);
+
+        $this->assertSame(400, $response->getHttpResponseCode());
+        $this->assertStringContainsString('Not a valid request', (string)$response->getBody());
+    }
+
+    private function getControllerWithMessageManager(MessageManager $messageManager): Html
+    {
+        $authorization = $this->createMock(AuthorizationInterface::class);
+        $authorization->method('isAllowed')->willReturn(true);
+        $context = ObjectManager::getInstance()->create(Context::class, ['messageManager' => $messageManager]);
+
+        return ObjectManager::getInstance()->create(Html::class, [
+            'context' => $context,
+            'authorization' => $authorization,
+        ]);
+    }
+
     private function getCsrfController(bool $isLoggedIn): Html
     {
         $auth = $this->createMock(Auth::class);
@@ -265,14 +379,16 @@ class HtmlTest extends TestCase
         return ObjectManager::getInstance()->create(Html::class, $arguments);
     }
 
-    private function getLayoutLoaderWithBlockAclResource(string $aclResource): LayoutLoader
-    {
+    private function getLayoutLoaderWithBlockAclResource(
+        string $aclResource,
+        string $blockName = self::BLOCK_NAME
+    ): LayoutLoader {
         $layoutLoader = ObjectManager::getInstance()->get(LayoutLoader::class);
         $layoutLoaderMock = $this->createMock(LayoutLoader::class);
         $layoutLoaderMock->method('load')->willReturnCallback(
-            function (...$arguments) use ($layoutLoader, $aclResource) {
+            function (...$arguments) use ($layoutLoader, $aclResource, $blockName) {
                 $layout = $layoutLoader->load(...$arguments);
-                $block = $layout->getBlock(self::BLOCK_NAME);
+                $block = $layout->getBlock($blockName);
                 $this->assertInstanceOf(AbstractBlock::class, $block);
                 $block->setData('acl_resource', $aclResource);
 
@@ -297,10 +413,10 @@ class HtmlTest extends TestCase
         $this->assertStringNotContainsString(self::BLOCK_MARKER, (string)$response->getBody());
     }
 
-    private function prepareRequest(array $updates): void
+    private function prepareRequest(array $updates, array $targets = [self::BLOCK_NAME]): void
     {
         $payload = [
-            'targets' => [self::BLOCK_NAME],
+            'targets' => $targets,
             'handles' => ['loki_messages'],
             'pageHandles' => [],
             'updates' => $updates,

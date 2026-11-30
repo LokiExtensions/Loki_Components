@@ -3,7 +3,7 @@
 namespace Loki\Components\Test\Unit\Component;
 
 use Loki\Components\Component\AbstractComponentContext;
-use Magento\Framework\Exception\LocalizedException;
+use BadMethodCallException;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
@@ -43,7 +43,7 @@ class AbstractComponentContextTest extends TestCase
     {
         $context = new AbstractComponentContext([], ['foo' => new stdClass()]);
 
-        $this->expectException(LocalizedException::class);
+        $this->expectException(BadMethodCallException::class);
         $this->expectExceptionMessageMatches('/getUnknown. No object "unknown": foo/');
         $context->__call('getUnknown', []);
     }
@@ -52,7 +52,7 @@ class AbstractComponentContextTest extends TestCase
     {
         $context = new AbstractComponentContext([new AbstractComponentContext([], ['bar' => new stdClass()])]);
 
-        $this->expectException(LocalizedException::class);
+        $this->expectException(BadMethodCallException::class);
         $this->expectExceptionMessageMatches('/Exceptions: Invalid method .*getUnknown/');
         $context->__call('getUnknown', []);
     }

@@ -18,6 +18,6 @@ class DateValidator implements ValidatorInterface
             return true;
         }
 
-        return ['Invalid date format'];
+        return [(string)__('Invalid date format')];
     }
 }

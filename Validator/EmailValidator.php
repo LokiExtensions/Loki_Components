@@ -15,7 +15,7 @@ class EmailValidator implements ValidatorInterface
         }
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return ['Invalid email address'];
+            return [(string)__('Invalid email address')];
         }
 
         return true;

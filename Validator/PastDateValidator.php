@@ -14,7 +14,7 @@ class PastDateValidator implements ValidatorInterface
         }
 
         if (strtotime($date) > time()) {
-            return ['Date needs to be in the past'];
+            return [(string)__('Date needs to be in the past')];
         }
 
         return true;

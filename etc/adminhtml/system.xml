@@ -8,7 +8,7 @@
             <group id="general" translate="label" type="text" sortOrder="2" showInDefault="1" showInWebsite="1" showInStore="1">
                 <label>Generic settings</label>
                 <field id="debug"
-                       translate="label"
+                       translate="label tooltip"
                        type="select"
                        sortOrder="1"
                        showInDefault="1"
@@ -19,15 +19,15 @@
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
                 <field id="polling_interval"
-                       translate="label"
+                       translate="label tooltip"
                        type="text"
                        sortOrder="1"
                        showInDefault="1"
                        showInWebsite="1"
                        showInStore="0">
                     <label>Polling Interval</label>
-                    <tooltip>If you have added polling handlers, set this to an interval with which you want those polling handlers to act.</tooltip>
-                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <tooltip>If you have added polling handlers, set this to an interval (in milliseconds, at least 500) with which you want those polling handlers to act.</tooltip>
+                    <validate>validate-digits</validate>
                 </field>
             </group>
         </section>

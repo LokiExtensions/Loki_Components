@@ -11,6 +11,7 @@ use Loki\Components\Component\ComponentRegistry;
 use Loki\Components\Util\Controller\ComponentUpdate;
 use Loki\Components\Util\Controller\ComponentUpdateFactory;
 use Loki\Components\ViewModel\Messages;
+use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\App\CsrfAwareActionInterface;
 use Magento\Framework\App\Request\InvalidRequestException;
@@ -57,7 +58,8 @@ class Html implements HttpPostActionInterface, CsrfAwareActionInterface
         private readonly FormKeyHeader $formKeyHeader,
         private readonly Messages $messages,
         private readonly RenderFlag $renderFlag,
-        private readonly AllowedTargets $allowedTargets
+        private readonly AllowedTargets $allowedTargets,
+        private readonly CustomerSession $customerSession
     ) {
     }
 
@@ -136,6 +138,11 @@ class Html implements HttpPostActionInterface, CsrfAwareActionInterface
             } catch (NoBlockFoundException|NoComponentFoundException $exception) {
                 $this->logger->critical($exception);
                 $this->addExceptionMessage($exception);
+                continue;
+            }
+
+            if (true === $block->getData('require_customer_login') && false === $this->customerSession->isLoggedIn()) {
+                $this->messageManager->addErrorMessage(__('Please log in to continue.'));
                 continue;
             }
 

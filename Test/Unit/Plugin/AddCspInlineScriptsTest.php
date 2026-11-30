@@ -11,28 +11,16 @@ class AddCspInlineScriptsTest extends TestCase
 {
     use BlockMock;
 
-    public function testReplacesScriptsOfLokiComponentsBlocks(): void
-    {
-        $replaceInlineScripts = $this->createMock(ReplaceInlineScripts::class);
-        $replaceInlineScripts->expects($this->once())
-            ->method('replace')
-            ->with('<script>foo</script>')
-            ->willReturn('<script nonce="abc">foo</script>');
-
-        $plugin = new AddCspInlineScripts($replaceInlineScripts);
-        $this->assertSame(
-            '<script nonce="abc">foo</script>',
-            $plugin->afterToHtml($this->getBlockMock('loki-components.script.foo'), '<script>foo</script>')
-        );
-    }
-
-    public function testLeavesOtherBlocksAlone(): void
+    public function testDeprecatedPluginNoLongerTrustsScripts(): void
     {
         $replaceInlineScripts = $this->createMock(ReplaceInlineScripts::class);
         $replaceInlineScripts->expects($this->never())->method('replace');
+        $replaceInlineScripts->expects($this->never())->method('replaceMarked');
 
         $plugin = new AddCspInlineScripts($replaceInlineScripts);
-        $this->assertSame('<script>foo</script>', $plugin->afterToHtml($this->getBlockMock('checkout.foo'), '<script>foo</script>'));
-        $this->assertSame('', $plugin->afterToHtml($this->getBlockMock('checkout.foo'), null));
+        $block = $this->getBlockMock('loki-components.script.foo');
+
+        $this->assertSame('<script>foo</script>', $plugin->afterToHtml($block, '<script>foo</script>'));
+        $this->assertSame('', $plugin->afterToHtml($block, null));
     }
 }

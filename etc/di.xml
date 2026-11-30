@@ -35,8 +35,35 @@
         </arguments>
     </type>
 
-    <type name="Magento\Framework\View\Element\Template">
-        <plugin name="Loki_Components::addCspInlineScripts" type="Loki\Components\Plugin\AddCspInlineScripts"/>
+    <!-- Only add blocks that render static, developer-authored scripts, because every script in them is trusted -->
+    <type name="Yireo\CspUtilities\Plugin\AddCspInlineScripts">
+        <arguments>
+            <argument name="allowedBlocks" xsi:type="array">
+                <item name="loki-components.script.polling" xsi:type="string">loki-components.script.polling</item>
+                <item name="loki-components.script.logger" xsi:type="string">loki-components.script.logger</item>
+                <item name="loki-components.script.local-storage" xsi:type="string">loki-components.script.local-storage</item>
+                <item name="loki-components.script.component-extender" xsi:type="string">loki-components.script.component-extender</item>
+                <item name="loki-components.script.html-updater" xsi:type="string">loki-components.script.html-updater</item>
+                <item name="loki-components.script.ajax-queue" xsi:type="string">loki-components.script.ajax-queue</item>
+                <item name="loki-components.script.components-store" xsi:type="string">loki-components.script.components-store</item>
+                <item name="loki-components.script.component-partial.data-loader" xsi:type="string">loki-components.script.component-partial.data-loader</item>
+                <item name="loki-components.script.component-partial.init-methods" xsi:type="string">loki-components.script.component-partial.init-methods</item>
+                <item name="loki-components.script.component-partial.destroy-methods" xsi:type="string">loki-components.script.component-partial.destroy-methods</item>
+                <item name="loki-components.script.component-partial.loader" xsi:type="string">loki-components.script.component-partial.loader</item>
+                <item name="loki-components.script.component-partial.modal" xsi:type="string">loki-components.script.component-partial.modal</item>
+                <item name="loki-components.script.component-partial.tab" xsi:type="string">loki-components.script.component-partial.tab</item>
+                <item name="loki-components.script.component-type.base" xsi:type="string">loki-components.script.component-type.base</item>
+                <item name="loki-components.script.component.base-component" xsi:type="string">loki-components.script.component.base-component</item>
+                <item name="loki-components.script.component.form" xsi:type="string">loki-components.script.component.form</item>
+                <item name="loki-components.script.component.loader" xsi:type="string">loki-components.script.component.loader</item>
+                <item name="loki-components.script.component.modal" xsi:type="string">loki-components.script.component.modal</item>
+                <item name="loki-components.script.component.modal-component" xsi:type="string">loki-components.script.component.modal-component</item>
+                <item name="loki-components.script.component.toggle" xsi:type="string">loki-components.script.component.toggle</item>
+                <item name="loki-components.script.component.toggle-component" xsi:type="string">loki-components.script.component.toggle-component</item>
+                <item name="loki-components.script.form_key_loader" xsi:type="string">loki-components.script.form_key_loader</item>
+                <item name="loki-components.test.script.tabs" xsi:type="string">loki-components.test.script.tabs</item>
+            </argument>
+        </arguments>
     </type>
 
     <type name="Loki\Components\Validator\ValidatorRegistry">

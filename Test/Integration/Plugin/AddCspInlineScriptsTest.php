@@ -2,86 +2,84 @@
 
 namespace Loki\Components\Test\Integration\Plugin;
 
-use Loki\Components\Plugin\AddCspInlineScripts;
 use Magento\Framework\Interception\PluginListInterface;
 use Magento\Framework\View\Element\Template;
 use Magento\Framework\View\LayoutInterface;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\AppIsolation;
 use Magento\TestFramework\Helper\Bootstrap;
-use Magento\TestFramework\ObjectManager as TestObjectManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Yireo\CspUtilities\Plugin\AddCspInlineScripts as CspUtilitiesPlugin;
 use Yireo\CspUtilities\Util\ReplaceInlineScripts;
 
 #[AppArea('frontend')]
 #[AppIsolation(true)]
 class AddCspInlineScriptsTest extends TestCase
 {
-    protected function tearDown(): void
-    {
-        $this->getTestObjectManager()->removeSharedInstance(AddCspInlineScripts::class);
-    }
-
-    public function testPluginIsRegisteredOnTemplate(): void
+    public function testLegacyPluginIsNotRegisteredOnTemplate(): void
     {
         $pluginList = Bootstrap::getObjectManager()->get(PluginListInterface::class);
         $pluginInfo = $pluginList->get(Template::class, []);
 
-        $this->assertArrayHasKey('Loki_Components::addCspInlineScripts', $pluginInfo);
-        $this->assertSame(AddCspInlineScripts::class, $pluginInfo['Loki_Components::addCspInlineScripts']['instance']);
+        $this->assertArrayNotHasKey('Loki_Components::addCspInlineScripts', $pluginInfo);
     }
 
-    public function testInlineScriptsOfLokiComponentsBlocksAreReplaced(): void
+    #[DataProvider('getAllowedBlockNames')]
+    public function testInlineScriptsOfStaticScriptBlocksAreReplaced(string $blockName): void
     {
-        $this->replacePlugin(true);
+        $html = $this->getPlugin(true)->afterToHtml($this->createBlock($blockName), '<script>foo</script>');
 
-        $html = $this->createBlock('loki-components.script.local-storage')->toHtml();
-
-        $this->assertStringContainsString('<!-- replaced -->', $html);
-        $this->assertStringContainsString('LokiComponentsStorage', $html);
+        $this->assertStringStartsWith('<!-- replaced -->', $html);
     }
 
-    public function testOtherBlocksAreLeftAlone(): void
+    public static function getAllowedBlockNames(): array
     {
-        $this->replacePlugin(false);
-
-        $html = $this->createBlock('loki-test.script.local-storage')->toHtml();
-
-        $this->assertStringNotContainsString('<!-- replaced -->', $html);
-        $this->assertStringContainsString('LokiComponentsStorage', $html);
+        return [
+            ['loki-components.script.ajax-queue'],
+            ['loki-components.script.component-extender'],
+            ['loki-components.script.component-type.base'],
+            ['loki-components.script.local-storage'],
+        ];
     }
 
-    private function replacePlugin(bool $expectReplace): void
+    #[DataProvider('getOtherBlockNames')]
+    public function testInjectedScriptsInOtherBlocksAreNotTrusted(string $blockName): void
+    {
+        $html = '<div><script>alert(1)</script></div>';
+
+        $this->assertSame($html, $this->getPlugin(false)->afterToHtml($this->createBlock($blockName), $html));
+    }
+
+    public static function getOtherBlockNames(): array
+    {
+        return [
+            ['loki-components.utils.local-messages'],
+            ['loki-components.test.dummy-html'],
+            ['loki-components.script.unknown'],
+            ['loki-test.script.local-storage'],
+        ];
+    }
+
+    private function getPlugin(bool $expectReplace): CspUtilitiesPlugin
     {
         $replaceInlineScripts = $this->createMock(ReplaceInlineScripts::class);
-        $replaceInlineScripts->expects($expectReplace ? $this->atLeastOnce() : $this->never())
+        $replaceInlineScripts->expects($expectReplace ? $this->once() : $this->never())
             ->method('replace')
             ->willReturnCallback(fn (string $html) => '<!-- replaced -->' . $html);
 
-        $objectManager = $this->getTestObjectManager();
-        $objectManager->removeSharedInstance(AddCspInlineScripts::class);
-        $objectManager->addSharedInstance(
-            new AddCspInlineScripts($replaceInlineScripts),
-            AddCspInlineScripts::class
-        );
+        // Created via the ObjectManager, so that the allowedBlocks of etc/di.xml are used
+        return Bootstrap::getObjectManager()->create(CspUtilitiesPlugin::class, [
+            'replaceInlineScripts' => $replaceInlineScripts,
+        ]);
     }
 
     private function createBlock(string $name): Template
     {
         $layout = Bootstrap::getObjectManager()->get(LayoutInterface::class);
-        $block = $layout->createBlock(Template::class, $name, [
-            'data' => ['template' => 'Loki_Components::script/local-storage.phtml'],
-        ]);
+        $block = $layout->createBlock(Template::class, $name);
         $this->assertInstanceOf(Template::class, $block);
 
         return $block;
-    }
-
-    private function getTestObjectManager(): TestObjectManager
-    {
-        $objectManager = Bootstrap::getObjectManager();
-        $this->assertInstanceOf(TestObjectManager::class, $objectManager);
-
-        return $objectManager;
     }
 }

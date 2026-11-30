@@ -5,6 +5,7 @@ namespace Loki\Components\Test\Unit\Util;
 use Loki\Components\Util\ComponentUtil;
 use Loki\Components\Util\IdConvertor;
 use Loki\Components\Util\Security\AjaxSignature;
+use Laminas\Stdlib\Parameters;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\State;
 use Magento\Framework\Data\Form\FormKey;
@@ -61,7 +62,8 @@ class ComponentUtilTest extends TestCase
         string $areaCode = 'frontend'
     ): ComponentUtil {
         $request = $this->createMock(HttpRequest::class);
-        $request->method('getParams')->willReturn($params);
+        $request->method('getQuery')->willReturn(new Parameters($params));
+        $request->method('getUserParams')->willReturn([]);
 
         $appState = $this->createMock(State::class);
         $appState->method('getAreaCode')->willReturn($areaCode);

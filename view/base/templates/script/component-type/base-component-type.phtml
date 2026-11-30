@@ -30,7 +30,7 @@ $serverFormKey = $componentUtil->isPublicPage($block) ? '' : $componentUtil->get
         }
 <?php endif; ?>
 
-        return serverFormKey;
+        return serverFormKey || (typeof LOKI_FORM_KEY !== 'undefined' ? LOKI_FORM_KEY : '');
     })();
     const LokiComponentType = {
         ...LokiLoadDataComponentPartial,

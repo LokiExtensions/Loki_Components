@@ -164,7 +164,7 @@ if ($interval < 10) {
                 delete headers['Content-Type'];
             }
 
-            await fetch(this.getPostUrl(formKey), {
+            await fetch(this.getPostUrl(), {
                 method: 'POST',
                 mode: 'same-origin',
                 headers: headers,
@@ -237,7 +237,7 @@ if ($interval < 10) {
 <?php if ($initFormKeyCookie): ?>
             return MageCookies.get('form_key') || LOKI_FORM_KEY;
 <?php else: ?>
-            return window.FORM_KEY || window.LOKI_FORM_KEY || '<?= $escaper->escapeJs($componentUtil->getFormKey()) ?>';
+            return window.FORM_KEY || window.LOKI_FORM_KEY || '<?= $escaper->escapeJs($serverFormKey) ?>';
 <?php endif; ?>
         },
         setFormKey(formKey) {
@@ -248,7 +248,7 @@ if ($interval < 10) {
 <?php endif; ?>
         },
         // The form key is only sent via the X-Magento-Form-Key header, so that it does not end up in access logs
-        getPostUrl(formKey) {
+        getPostUrl() {
             return <?= /* @noEscape */ json_encode($componentUtil->getPostUrl(), $jsonFlags) ?> + '?isAjax=true';
         },
         getPostHeaders(formKey) {
@@ -310,13 +310,24 @@ if ($interval < 10) {
                 Alpine.store('Message').addErrorMessage(errorMessage);
             }
 
-            if (data.ajaxExpired && data.ajaxRedirect) {
+            if (data.ajaxExpired && this.isSafeRedirectUrl(data.ajaxRedirect)) {
                 document.location.assign(data.ajaxRedirect);
                 return;
             }
 
-            if (data.redirect) {
+            if (this.isSafeRedirectUrl(data.redirect)) {
                 document.location.assign(data.redirect);
+            }
+        },
+        isSafeRedirectUrl(url) {
+            if (typeof url !== 'string' || url === '') {
+                return false;
+            }
+
+            try {
+                return ['http:', 'https:'].includes(new URL(url, window.location.href).protocol);
+            } catch (e) {
+                return false;
             }
         },
         getUpdates(requests) {

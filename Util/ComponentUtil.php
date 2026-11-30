@@ -67,7 +67,7 @@ class ComponentUtil implements ArgumentInterface
         $request = $this->request;
 
         return $this->scrub([
-            'params' => $this->filterParams((array)$request->getParams()),
+            'params' => $this->filterParams($this->getPublicParams($request)),
             'route_name' => $request->getRouteName(),
             'module_name' => $request->getModuleName(),
             'controller_module' => $request->getControllerModule(),
@@ -75,6 +75,17 @@ class ComponentUtil implements ArgumentInterface
             'action_name' => $request->getActionName(),
             'request_uri' => $request->getRequestUri(),
         ]);
+    }
+
+    /**
+     * POST values and the form key end up in the page HTML (and possibly the full page cache), so leave them out
+     */
+    private function getPublicParams(Http $request): array
+    {
+        $params = array_merge($request->getQuery()->toArray(), (array)$request->getUserParams());
+        unset($params['form_key']);
+
+        return $params;
     }
 
     /**

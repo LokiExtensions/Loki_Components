@@ -2,6 +2,8 @@ import {openTestPage} from '@loki/open-test-page';
 import {test, expect} from '@loki/test';
 import {configure, TEST_PAGE_HANDLES, THEMES, waitForLokiComponents} from './helpers/configure';
 
+declare const Alpine: any;
+
 const MODAL_ID = 'loki-components-test-modal';
 
 for (const theme of THEMES) {
@@ -60,6 +62,60 @@ for (const theme of THEMES) {
             await page.reload();
             await waitForLokiComponents(page);
 
+            await expect(page.locator('#' + MODAL_ID + ' dialog')).toBeVisible();
+        });
+
+        test('forgets an open modal that is rendered again without its dialog', async ({page}) => {
+            const getModalState = () => page.evaluate(() => JSON.parse(localStorage.getItem('loki-modals') ?? '{}'));
+
+            await page.locator('#' + MODAL_ID + ' .loki-components-test-modal-open').click();
+            await expect.poll(getModalState).toEqual({[MODAL_ID]: true});
+
+            // Like an AJAX update that renders the same block in another state, e.g. after logging in
+            await page.evaluate((modalId) => {
+                const current = document.getElementById(modalId) as HTMLElement;
+                const replacement = document.createElement('div');
+                replacement.id = modalId;
+                replacement.setAttribute('x-data', 'LokiModal');
+                Alpine.destroyTree(current);
+                current.replaceWith(replacement);
+                Alpine.initTree(replacement);
+            }, MODAL_ID);
+
+            await expect.poll(getModalState).toEqual({});
+        });
+
+        test('forgets an open modal that is removed from the page', async ({page}) => {
+            const getModalState = () => page.evaluate(() => JSON.parse(localStorage.getItem('loki-modals') ?? '{}'));
+
+            await page.locator('#' + MODAL_ID + ' .loki-components-test-modal-open').click();
+            await expect.poll(getModalState).toEqual({[MODAL_ID]: true});
+
+            await page.evaluate((modalId) => {
+                const current = document.getElementById(modalId) as HTMLElement;
+                Alpine.destroyTree(current);
+                current.remove();
+            }, MODAL_ID);
+
+            await expect.poll(getModalState).toEqual({});
+        });
+
+        test('keeps an open modal that an update renders again', async ({page}) => {
+            const getModalState = () => page.evaluate(() => JSON.parse(localStorage.getItem('loki-modals') ?? '{}'));
+
+            await page.locator('#' + MODAL_ID + ' .loki-components-test-modal-open').click();
+            await expect.poll(getModalState).toEqual({[MODAL_ID]: true});
+
+            await page.evaluate((modalId) => {
+                const current = document.getElementById(modalId) as HTMLElement;
+                const html = current.outerHTML.replace(/(<dialog[^>]*?) open(="")?/, '$1');
+                Alpine.destroyTree(current);
+                current.outerHTML = html;
+                Alpine.initTree(document.getElementById(modalId) as HTMLElement);
+            }, MODAL_ID);
+
+            await page.waitForTimeout(100);
+            expect(await getModalState()).toEqual({[MODAL_ID]: true});
             await expect(page.locator('#' + MODAL_ID + ' dialog')).toBeVisible();
         });
     });

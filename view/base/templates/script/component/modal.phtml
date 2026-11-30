@@ -15,6 +15,9 @@ use Magento\Framework\View\Element\Template;
             async init() {
                 this.loadInitMethods();
             },
+            destroy() {
+                this.destroyModalState();
+            },
         }));
     });
 </script>

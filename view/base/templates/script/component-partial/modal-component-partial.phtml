@@ -11,6 +11,7 @@ use Magento\Framework\View\Element\Template;
     const LokiModalComponentPartial = {
         initModalClosing() {
             if (!this.$refs.modal) {
+                this.forgetModalState();
                 return;
             }
 
@@ -64,6 +65,29 @@ use Magento\Framework\View\Element\Template;
             }
 
             localStorage.setItem('loki-modals', JSON.stringify(modals));
+        },
+        forgetModalState(modalId = this.$root.id) {
+            const modals = JSON.parse(localStorage.getItem('loki-modals')) ?? {};
+            if (!(modalId in modals)) {
+                return;
+            }
+
+            delete modals[modalId];
+            localStorage.setItem('loki-modals', JSON.stringify(modals));
+        },
+        destroyModalState() {
+            const modalId = this.$root.id;
+            if (!this.getModalState()) {
+                return;
+            }
+
+            // An open modal that is not rendered again (for instance a login form after logging in) is forgotten
+            setTimeout(() => {
+                const element = document.getElementById(modalId);
+                if (!element || !element.hasAttribute('x-data')) {
+                    this.forgetModalState(modalId);
+                }
+            });
         },
         getModalState() {
             const modals = JSON.parse(localStorage.getItem('loki-modals')) ?? {};

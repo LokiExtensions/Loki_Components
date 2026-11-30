@@ -2,19 +2,32 @@
 
 namespace Loki\Components\Util\Security;
 
+use Magento\Framework\App\Area;
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\State as AppState;
+use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Store\Model\StoreManagerInterface;
 
 class AjaxSignature
 {
+    /**
+     * The signature is only valid for the session (form key) that the page was rendered for
+     */
+    public const BINDING_SESSION = 'session';
+
+    /**
+     * The signature is valid for everyone, for pages that might end up in the full page cache
+     */
+    public const BINDING_PUBLIC = 'public';
+
     private const KEY_PURPOSE = 'loki_components_ajax_signature';
 
     public function __construct(
         private readonly DeploymentConfig $deploymentConfig,
         private readonly AppState $appState,
         private readonly StoreManagerInterface $storeManager,
+        private readonly FormKey $formKey,
     ) {
     }
 
@@ -35,12 +48,33 @@ class AjaxSignature
 
     private function buildPayload(array $data): string
     {
+        $areaCode = $this->getAreaCode();
+        $binding = $this->getBinding($data, $areaCode);
+        unset($data['binding'], $data['scope']);
+
+        $data['binding'] = $binding;
         $data['scope'] = [
-            'area' => $this->getAreaCode(),
+            'area' => $areaCode,
             'store' => $this->getStoreCode(),
         ];
 
+        if ($binding === self::BINDING_SESSION) {
+            $data['scope']['session'] = hash('sha256', (string)$this->formKey->getFormKey());
+        }
+
         return json_encode($data, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Anything other than an explicitly public binding on the frontend is bound to the session
+     */
+    private function getBinding(array $data, string $areaCode): string
+    {
+        if (($data['binding'] ?? null) === self::BINDING_PUBLIC && $areaCode === Area::AREA_FRONTEND) {
+            return self::BINDING_PUBLIC;
+        }
+
+        return self::BINDING_SESSION;
     }
 
     private function getSigningKey(): string

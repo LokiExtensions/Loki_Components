@@ -15,10 +15,23 @@ use Loki\Components\Util\ComponentUtil;
 $config = $viewModelFactory->create(Config::class);
 $componentUtil = $viewModelFactory->create(ComponentUtil::class);
 
+// Never put the session form key into HTML that might end up in the full page cache
+$serverFormKey = $componentUtil->isPublicPage($block) ? '' : $componentUtil->getFormKey();
+
 // @deprecated: Replace `LokiComponentFormKey` with `Alpine.store('LokiComponents').formKey`
 ?>
 <script>
-    const LokiComponentFormKey = '<?= $escaper->escapeJs($componentUtil->getFormKey()) ?>';
+    const LokiComponentFormKey = (() => {
+        const serverFormKey = '<?= $escaper->escapeJs($serverFormKey) ?>';
+<?php if ($block->getArea() === 'frontend'): ?>
+        const match = document.cookie.match(/(?:^|;\s*)form_key=([^;]*)/);
+        if (match) {
+            return decodeURIComponent(match[1]);
+        }
+<?php endif; ?>
+
+        return serverFormKey;
+    })();
     const LokiComponentType = {
         ...LokiLoadDataComponentPartial,
         ...LokiLoadInitMethodsComponentPartial,

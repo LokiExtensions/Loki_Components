@@ -5,6 +5,7 @@ namespace Loki\Components\Test\Unit\Util\Security;
 use Loki\Components\Util\Security\AjaxSignature;
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\State as AppState;
+use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Phrase;
 use Magento\Store\Api\Data\StoreInterface;
@@ -22,17 +23,87 @@ class AjaxSignatureTest extends TestCase
     public function testSignIsHmacOfJsonPayloadWithDerivedKey(): void
     {
         $payload = self::DATA;
-        $payload['scope'] = ['area' => 'frontend', 'store' => 'default'];
+        $payload['binding'] = 'session';
+        $payload['scope'] = ['area' => 'frontend', 'store' => 'default', 'session' => hash('sha256', 'formkey1')];
         $key = hash_hmac('sha256', 'loki_components_ajax_signature', 'secret');
         $expected = hash_hmac('sha256', (string)json_encode($payload, JSON_UNESCAPED_SLASHES), $key);
 
         $this->assertSame($expected, $this->getAjaxSignature('secret')->sign(self::DATA));
     }
 
+    public function testPublicSignatureIsNotBoundToTheSession(): void
+    {
+        $data = [...self::DATA, 'binding' => 'public'];
+        $payload = $data;
+        $payload['scope'] = ['area' => 'frontend', 'store' => 'default'];
+        $key = hash_hmac('sha256', 'loki_components_ajax_signature', 'secret');
+        $expected = hash_hmac('sha256', (string)json_encode($payload, JSON_UNESCAPED_SLASHES), $key);
+
+        $this->assertSame($expected, $this->getAjaxSignature('secret')->sign($data));
+        $this->assertSame(
+            $this->getAjaxSignature('secret', formKey: 'formkey1')->sign($data),
+            $this->getAjaxSignature('secret', formKey: 'formkey2')->sign($data)
+        );
+    }
+
+    public function testSessionSignatureDependsOnTheFormKey(): void
+    {
+        $signature = $this->getAjaxSignature('secret', formKey: 'formkey1')->sign(self::DATA);
+
+        $this->assertTrue($this->getAjaxSignature('secret', formKey: 'formkey1')->verify(self::DATA, $signature));
+        $this->assertFalse($this->getAjaxSignature('secret', formKey: 'formkey2')->verify(self::DATA, $signature));
+    }
+
+    public function testMissingBindingIsTreatedAsSessionBinding(): void
+    {
+        $ajaxSignature = $this->getAjaxSignature('secret');
+
+        $this->assertSame(
+            $ajaxSignature->sign(self::DATA),
+            $ajaxSignature->sign([...self::DATA, 'binding' => 'session'])
+        );
+        $this->assertSame(
+            $ajaxSignature->sign(self::DATA),
+            $ajaxSignature->sign([...self::DATA, 'binding' => 'unknown'])
+        );
+    }
+
+    public function testBindingCanNotBeChangedAfterSigning(): void
+    {
+        $ajaxSignature = $this->getAjaxSignature('secret');
+
+        $sessionSignature = $ajaxSignature->sign(self::DATA);
+        $this->assertFalse($ajaxSignature->verify([...self::DATA, 'binding' => 'public'], $sessionSignature));
+
+        $publicSignature = $ajaxSignature->sign([...self::DATA, 'binding' => 'public']);
+        $this->assertFalse($ajaxSignature->verify(self::DATA, $publicSignature));
+    }
+
+    public function testPublicBindingIsOnlyAllowedOnTheFrontend(): void
+    {
+        $data = [...self::DATA, 'binding' => 'public'];
+
+        $this->assertNotSame(
+            $this->getAjaxSignature('secret', 'adminhtml', formKey: 'formkey1')->sign($data),
+            $this->getAjaxSignature('secret', 'adminhtml', formKey: 'formkey2')->sign($data)
+        );
+    }
+
+    public function testScopeCanNotBeInjected(): void
+    {
+        $ajaxSignature = $this->getAjaxSignature('secret');
+
+        $this->assertSame(
+            $ajaxSignature->sign(self::DATA),
+            $ajaxSignature->sign([...self::DATA, 'scope' => ['area' => 'adminhtml']])
+        );
+    }
+
     public function testSignatureIsNotMadeWithTheRawCryptKey(): void
     {
         $payload = self::DATA;
-        $payload['scope'] = ['area' => 'frontend', 'store' => 'default'];
+        $payload['binding'] = 'session';
+        $payload['scope'] = ['area' => 'frontend', 'store' => 'default', 'session' => hash('sha256', 'formkey1')];
         $rawSignature = hash_hmac('sha256', (string)json_encode($payload, JSON_UNESCAPED_SLASHES), 'secret');
 
         $this->assertNotSame($rawSignature, $this->getAjaxSignature('secret')->sign(self::DATA));
@@ -99,7 +170,8 @@ class AjaxSignatureTest extends TestCase
     private function getAjaxSignature(
         string $cryptKey,
         ?string $areaCode = 'frontend',
-        string $storeCode = 'default'
+        string $storeCode = 'default',
+        string $formKey = 'formkey1'
     ): AjaxSignature {
         $deploymentConfig = $this->createMock(DeploymentConfig::class);
         $deploymentConfig->method('get')->with('crypt/key')->willReturn($cryptKey);
@@ -116,6 +188,9 @@ class AjaxSignatureTest extends TestCase
         $storeManager = $this->createMock(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($store);
 
-        return new AjaxSignature($deploymentConfig, $appState, $storeManager);
+        $formKeyModel = $this->createMock(FormKey::class);
+        $formKeyModel->method('getFormKey')->willReturn($formKey);
+
+        return new AjaxSignature($deploymentConfig, $appState, $storeManager, $formKeyModel);
     }
 }

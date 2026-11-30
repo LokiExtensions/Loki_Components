@@ -6,6 +6,7 @@ use Loki\Components\Util\ComponentUtil;
 use Loki\Components\Util\Controller\LayoutLoader;
 use Loki\Components\Util\Security\AjaxSignature;
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Framework\View\Element\Template;
@@ -47,7 +48,7 @@ class ComponentUtilTest extends TestCase
     {
         $data = $this->getComponentUtil()->getComponentUpdateData($this->getBlock());
 
-        $this->assertSame(['handles', 'pageHandles', 'request'], array_keys($data));
+        $this->assertSame(['handles', 'pageHandles', 'request', 'binding'], array_keys($data));
         $this->assertContains(self::HANDLE, $data['handles']);
         $this->assertIsArray($data['pageHandles']);
         $this->assertSame(
@@ -79,6 +80,58 @@ class ComponentUtilTest extends TestCase
 
         $data['handles'][] = 'customer_account';
         $this->assertFalse($ajaxSignature->verify($data, $signature));
+    }
+
+    #[AppIsolation(true)]
+    public function testNonCacheablePageIsBoundToTheSession(): void
+    {
+        $data = $this->getComponentUtil()->getComponentUpdateData($this->getBlock());
+
+        $this->assertSame(AjaxSignature::BINDING_SESSION, $data['binding']);
+    }
+
+    #[AppIsolation(true)]
+    public function testCacheablePageIsPublic(): void
+    {
+        $layout = ObjectManager::getInstance()->get(LayoutLoader::class)->load(['loki_components']);
+        $block = $layout->getBlock('loki-components.script.ajax-queue');
+        $this->assertInstanceOf(AbstractBlock::class, $block);
+
+        $this->assertTrue($this->getComponentUtil()->isPublicPage($block));
+        $this->assertSame(
+            AjaxSignature::BINDING_PUBLIC,
+            $this->getComponentUtil()->getComponentUpdateData($block)['binding']
+        );
+    }
+
+    #[AppIsolation(true)]
+    public function testSessionSignatureIsNotValidForAnotherSession(): void
+    {
+        $block = $this->getBlock();
+        $componentUtil = $this->getComponentUtil();
+        $data = $componentUtil->getComponentUpdateData($block);
+        $signature = $componentUtil->getSignature($block);
+
+        $formKey = ObjectManager::getInstance()->get(FormKey::class);
+        $formKey->set('abcdefghijklmnop');
+
+        $this->assertFalse(ObjectManager::getInstance()->get(AjaxSignature::class)->verify($data, $signature));
+    }
+
+    #[AppIsolation(true)]
+    public function testExcludedParamsAreNotPartOfTheRequestData(): void
+    {
+        ObjectManager::getInstance()->get(RequestInterface::class)->setParams([
+            'id' => '42',
+            'utm_source' => 'evil',
+            'gclid' => 'evil',
+            'form_key' => 'evil',
+            'isAjax' => 'true',
+        ]);
+
+        $params = $this->getComponentUtil()->getRequestData()['params'];
+
+        $this->assertSame(['id' => '42'], $params);
     }
 
     private function getBlock(): AbstractBlock

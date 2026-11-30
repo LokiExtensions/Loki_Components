@@ -68,6 +68,38 @@ class RequestDataLoaderTest extends TestCase
         $requestDataLoader->load();
     }
 
+    public function testLoadWithPublicSignature()
+    {
+        $requestData = $this->getEmptyRequestData();
+        $requestData['binding'] = AjaxSignature::BINDING_PUBLIC;
+        $requestData['signature'] = $this->getAjaxSignature()->sign([
+            'handles' => $requestData['handles'] ?? [],
+            'pageHandles' => $requestData['pageHandles'] ?? [],
+            'request' => $requestData['request'] ?? [],
+            'binding' => AjaxSignature::BINDING_PUBLIC,
+        ]);
+
+        $data = $this->getRequestDataLoader($requestData, $this->getValidHeaders())->load();
+        $this->assertNotEmpty($data);
+    }
+
+    public function testLoadWithSessionSignatureMadePublic()
+    {
+        $requestData = $this->getEmptyRequestData();
+        $requestData['signature'] = $this->getAjaxSignature()->sign([
+            'handles' => $requestData['handles'] ?? [],
+            'pageHandles' => $requestData['pageHandles'] ?? [],
+            'request' => $requestData['request'] ?? [],
+        ]);
+
+        $requestData['binding'] = AjaxSignature::BINDING_PUBLIC;
+
+        $requestDataLoader = $this->getRequestDataLoader($requestData, $this->getValidHeaders());
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Payload was tampered with');
+        $requestDataLoader->load();
+    }
+
     public function testLoadWithMissingSignature()
     {
         $requestData = $this->getEmptyRequestData();

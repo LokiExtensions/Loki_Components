@@ -69,6 +69,11 @@ class RequestDataLoader
             'request' => $data['request'] ?? [],
         ];
 
+        // A missing binding is treated as a session binding by AjaxSignature, so it can not be used to lift it
+        if (array_key_exists('binding', $data)) {
+            $input['binding'] = $data['binding'];
+        }
+
         $isValid = $this->ajaxSignature->verify($input, (string)($data['signature'] ?? ''));
 
         if (false === $isValid) {

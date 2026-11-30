@@ -2,10 +2,12 @@
 
 namespace Loki\Components\Util;
 
+use Magento\Framework\App\Area;
 use Magento\Framework\App\Request\Http;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\State;
 use Magento\Framework\Data\Form\FormKey as FormKeyModel;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\UrlFactory;
 use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
@@ -19,7 +21,8 @@ class ComponentUtil implements ArgumentInterface
         private readonly FormKeyModel $formKey,
         private readonly IdConvertor $idConvertor,
         private readonly AjaxSignature $ajaxSignature,
-        private readonly State $appState
+        private readonly State $appState,
+        private readonly array $excludedRequestParams = []
     ) {
     }
 
@@ -64,7 +67,7 @@ class ComponentUtil implements ArgumentInterface
         $request = $this->request;
 
         return $this->scrub([
-            'params' => $request->getParams(),
+            'params' => $this->filterParams((array)$request->getParams()),
             'route_name' => $request->getRouteName(),
             'module_name' => $request->getModuleName(),
             'controller_module' => $request->getControllerModule(),
@@ -72,6 +75,45 @@ class ComponentUtil implements ArgumentInterface
             'action_name' => $request->getActionName(),
             'request_uri' => $request->getRequestUri(),
         ]);
+    }
+
+    /**
+     * Remove params that are ignored by the full page cache key (like marketing params) or that are internal,
+     * so that they can not be planted into the signed data of cached pages. An entry ending with "*" is a prefix
+     */
+    private function filterParams(array $params): array
+    {
+        foreach (array_keys($params) as $paramName) {
+            if ($this->isExcludedParam((string)$paramName)) {
+                unset($params[$paramName]);
+            }
+        }
+
+        return $params;
+    }
+
+    private function isExcludedParam(string $paramName): bool
+    {
+        foreach ($this->excludedRequestParams as $excludedParam) {
+            $excludedParam = (string)$excludedParam;
+            if ($excludedParam === '') {
+                continue;
+            }
+
+            if (str_ends_with($excludedParam, '*')) {
+                if (str_starts_with($paramName, substr($excludedParam, 0, -1))) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if ($paramName === $excludedParam) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -101,6 +143,7 @@ class ComponentUtil implements ArgumentInterface
             'handles' => $this->getHandles($block),
             'pageHandles' => $this->getPageHandles($block),
             'request' => $this->getRequestData(),
+            'binding' => $this->isPublicPage($block) ? AjaxSignature::BINDING_PUBLIC : AjaxSignature::BINDING_SESSION,
         ];
     }
 
@@ -133,5 +176,26 @@ class ComponentUtil implements ArgumentInterface
     public function getFormKey(): string
     {
         return $this->formKey->getFormKey();
+    }
+
+    /**
+     * A public page might end up in the full page cache, so it should not contain anything bound to the session
+     */
+    public function isPublicPage(AbstractBlock $block): bool
+    {
+        if ($this->getAreaCode() !== Area::AREA_FRONTEND) {
+            return false;
+        }
+
+        return $block->getLayout()->isCacheable();
+    }
+
+    private function getAreaCode(): string
+    {
+        try {
+            return (string)$this->appState->getAreaCode();
+        } catch (LocalizedException) {
+            return '';
+        }
     }
 }

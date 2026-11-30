@@ -20,6 +20,9 @@ $componentUtil = $viewModelFactory->create(ComponentUtil::class);
 
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
 $initFormKeyCookie = $block->getArea() === 'frontend';
+
+// Never put the session form key into HTML that might end up in the full page cache
+$serverFormKey = $componentUtil->isPublicPage($block) ? '' : $componentUtil->getFormKey();
 $interval = (int)$block->getInterval();
 if ($interval < 10) {
     $interval = 40;
@@ -28,12 +31,24 @@ if ($interval < 10) {
 <script>
 <?php if ($initFormKeyCookie): ?>
     (() => {
-        const hasFormKeyCookie = document.cookie.split(';').some(cookie => cookie.trim().startsWith('form_key='));
-        if (hasFormKeyCookie) {
+        const isValid = formKey => /^[a-zA-Z0-9]{16}$/.test(formKey);
+        const match = document.cookie.match(/(?:^|;\s*)form_key=([^;]*)/);
+        if (match && isValid(decodeURIComponent(match[1]))) {
             return;
         }
 
-        const formKey = '<?= $escaper->escapeJs($componentUtil->getFormKey()) ?>';
+        let formKey = '<?= $escaper->escapeJs($serverFormKey) ?>';
+        if (!isValid(formKey)) {
+            const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+            formKey = '';
+            while (formKey.length < 16) {
+                const byte = crypto.getRandomValues(new Uint8Array(1))[0];
+                if (byte < 248) {
+                    formKey += chars[byte % chars.length];
+                }
+            }
+        }
+
         const secure = window.location.protocol === 'https:' ? '; secure' : '';
         document.cookie = 'form_key=' + encodeURIComponent(formKey) + '; max-age=86400; path=/; samesite=lax' + secure;
     })();
@@ -232,13 +247,9 @@ if ($interval < 10) {
             window.FORM_KEY = formKey;
 <?php endif; ?>
         },
+        // The form key is only sent via the X-Magento-Form-Key header, so that it does not end up in access logs
         getPostUrl(formKey) {
-            const url = <?= /* @noEscape */ json_encode($componentUtil->getPostUrl(), $jsonFlags) ?> + '?isAjax=true';
-<?php if ($initFormKeyCookie): ?>
-            return url;
-<?php else: ?>
-            return url + '&form_key=' + encodeURIComponent(formKey);
-<?php endif; ?>
+            return <?= /* @noEscape */ json_encode($componentUtil->getPostUrl(), $jsonFlags) ?> + '?isAjax=true';
         },
         getPostHeaders(formKey) {
             return {

@@ -103,6 +103,27 @@
         </arguments>
     </type>
 
+    <!-- Request params that are left out of the signed request data, see the default Magento VCL for the marketing params -->
+    <type name="Loki\Components\Util\ComponentUtil">
+        <arguments>
+            <argument name="excludedRequestParams" xsi:type="array">
+                <item name="gclid" xsi:type="string">gclid</item>
+                <item name="cx" xsi:type="string">cx</item>
+                <item name="ie" xsi:type="string">ie</item>
+                <item name="cof" xsi:type="string">cof</item>
+                <item name="siteurl" xsi:type="string">siteurl</item>
+                <item name="zanpid" xsi:type="string">zanpid</item>
+                <item name="origin" xsi:type="string">origin</item>
+                <item name="fbclid" xsi:type="string">fbclid</item>
+                <item name="mc_" xsi:type="string">mc_*</item>
+                <item name="utm_" xsi:type="string">utm_*</item>
+                <item name="_bta_" xsi:type="string">_bta_*</item>
+                <item name="form_key" xsi:type="string">form_key</item>
+                <item name="isAjax" xsi:type="string">isAjax</item>
+            </argument>
+        </arguments>
+    </type>
+
     <type name="Loki\Components\Util\DefaultTargets">
         <arguments>
             <argument name="targets" xsi:type="array">

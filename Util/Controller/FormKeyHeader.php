@@ -20,13 +20,23 @@ class FormKeyHeader
      */
     public function validate(RequestInterface $request): bool
     {
-        if ($request instanceof HttpRequest) {
-            $formKey = $request->getHeader(self::HEADER_NAME);
-            if (is_string($formKey) && $formKey !== '') {
-                $request->setParam('form_key', $formKey);
-            }
-        }
+        $this->copyToParam($request);
 
         return (bool)$this->formKeyValidator->validate($request);
+    }
+
+    /**
+     * Copy the form key header to the "form_key" parameter, so that it does not need to be sent via the URL
+     */
+    public function copyToParam(RequestInterface $request): void
+    {
+        if (false === $request instanceof HttpRequest) {
+            return;
+        }
+
+        $formKey = $request->getHeader(self::HEADER_NAME);
+        if (is_string($formKey) && $formKey !== '') {
+            $request->setParam('form_key', $formKey);
+        }
     }
 }

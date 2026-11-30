@@ -6,6 +6,7 @@ use Loki\Components\Util\ComponentUtil;
 use Loki\Components\Util\Controller\LayoutLoader;
 use Loki\Components\Util\Security\AjaxSignature;
 use Magento\Framework\App\ObjectManager;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Framework\View\Element\Template;
@@ -54,6 +55,22 @@ class ComponentUtilTest extends TestCase
             ['params', 'route_name', 'module_name', 'controller_module', 'controller_name', 'action_name', 'request_uri'],
             array_keys($data['request'])
         );
+    }
+
+    #[AppIsolation(true)]
+    public function testRequestDataDoesNotContainPostValuesOrFormKey(): void
+    {
+        $request = ObjectManager::getInstance()->get(HttpRequest::class);
+        $request->setQueryValue(['q' => 'shoes', 'form_key' => 'secret-form-key']);
+        $request->setPostValue(['password' => 'secret-password']);
+        $request->setParams(['id' => '42']);
+
+        $params = $this->getComponentUtil()->getRequestData()['params'];
+
+        $this->assertSame('shoes', $params['q'] ?? null);
+        $this->assertSame('42', $params['id'] ?? null);
+        $this->assertArrayNotHasKey('password', $params);
+        $this->assertArrayNotHasKey('form_key', $params);
     }
 
     #[AppIsolation(true)]

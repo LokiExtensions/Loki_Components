@@ -14,11 +14,12 @@ use Loki\Components\Util\ComponentUtil;
 /** @var ComponentUtil $componentUtil */
 $config = $viewModelFactory->create(Config::class);
 $componentUtil = $viewModelFactory->create(ComponentUtil::class);
+$serverFormKey = $block->getLayout()->isCacheable() ? '' : $componentUtil->getFormKey();
 
 // @deprecated: Replace `LokiComponentFormKey` with `Alpine.store('LokiComponents').formKey`
 ?>
 <script>
-    const LokiComponentFormKey = '<?= $escaper->escapeJs($componentUtil->getFormKey()) ?>';
+    const LokiComponentFormKey = '<?= $escaper->escapeJs($serverFormKey) ?>' || (typeof LOKI_FORM_KEY !== 'undefined' ? LOKI_FORM_KEY : '');
     const LokiComponentType = {
         ...LokiLoadDataComponentPartial,
         ...LokiLoadInitMethodsComponentPartial,

@@ -20,20 +20,22 @@ $componentUtil = $viewModelFactory->create(ComponentUtil::class);
 
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
 $initFormKeyCookie = $block->getArea() === 'frontend';
+// Never put the session form key into HTML that ends up in the full page cache
+$serverFormKey = $block->getLayout()->isCacheable() ? '' : $componentUtil->getFormKey();
 $interval = (int)$block->getInterval();
 if ($interval < 10) {
     $interval = 40;
 }
 ?>
 <script>
-<?php if ($initFormKeyCookie): ?>
+<?php if ($initFormKeyCookie && $serverFormKey !== ''): ?>
     (() => {
         const hasFormKeyCookie = document.cookie.split(';').some(cookie => cookie.trim().startsWith('form_key='));
         if (hasFormKeyCookie) {
             return;
         }
 
-        const formKey = '<?= $escaper->escapeJs($componentUtil->getFormKey()) ?>';
+        const formKey = '<?= $escaper->escapeJs($serverFormKey) ?>';
         const secure = window.location.protocol === 'https:' ? '; secure' : '';
         document.cookie = 'form_key=' + encodeURIComponent(formKey) + '; max-age=86400; path=/; samesite=lax' + secure;
     })();
@@ -149,7 +151,7 @@ if ($interval < 10) {
                 delete headers['Content-Type'];
             }
 
-            await fetch(this.getPostUrl(formKey), {
+            await fetch(this.getPostUrl(), {
                 method: 'POST',
                 mode: 'same-origin',
                 headers: headers,
@@ -222,7 +224,7 @@ if ($interval < 10) {
 <?php if ($initFormKeyCookie): ?>
             return MageCookies.get('form_key') || LOKI_FORM_KEY;
 <?php else: ?>
-            return window.FORM_KEY || window.LOKI_FORM_KEY || '<?= $escaper->escapeJs($componentUtil->getFormKey()) ?>';
+            return window.FORM_KEY || window.LOKI_FORM_KEY || '<?= $escaper->escapeJs($serverFormKey) ?>';
 <?php endif; ?>
         },
         setFormKey(formKey) {
@@ -232,13 +234,8 @@ if ($interval < 10) {
             window.FORM_KEY = formKey;
 <?php endif; ?>
         },
-        getPostUrl(formKey) {
-            const url = <?= /* @noEscape */ json_encode($componentUtil->getPostUrl(), $jsonFlags) ?> + '?isAjax=true';
-<?php if ($initFormKeyCookie): ?>
-            return url;
-<?php else: ?>
-            return url + '&form_key=' + encodeURIComponent(formKey);
-<?php endif; ?>
+        getPostUrl() {
+            return <?= /* @noEscape */ json_encode($componentUtil->getPostUrl(), $jsonFlags) ?> + '?isAjax=true';
         },
         getPostHeaders(formKey) {
             return {
@@ -299,13 +296,24 @@ if ($interval < 10) {
                 Alpine.store('Message').addErrorMessage(errorMessage);
             }
 
-            if (data.ajaxExpired && data.ajaxRedirect) {
+            if (data.ajaxExpired && this.isSafeRedirectUrl(data.ajaxRedirect)) {
                 document.location.assign(data.ajaxRedirect);
                 return;
             }
 
-            if (data.redirect) {
+            if (this.isSafeRedirectUrl(data.redirect)) {
                 document.location.assign(data.redirect);
+            }
+        },
+        isSafeRedirectUrl(url) {
+            if (typeof url !== 'string' || url === '') {
+                return false;
+            }
+
+            try {
+                return ['http:', 'https:'].includes(new URL(url, window.location.href).protocol);
+            } catch (e) {
+                return false;
             }
         },
         getUpdates(requests) {

@@ -5,6 +5,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Security
+- Do not render the session form key into pages that might end up in the full page cache: The `form_key` cookie is generated in the browser instead, so visitors no longer share a known form key
+- Replace the CSP plugin on every template block (which also trusted injected scripts) with an explicit list of static script blocks in the `allowedBlocks` of `Yireo_CspUtilities`
+- Bind the AJAX signature to the form key of the session, unless the page might end up in the full page cache (`binding` is `public`), so that signatures can not be reused by other visitors
+- Leave marketing params (`utm_*`, `gclid`, ...) and internal params (`form_key`, `isAjax`, admin `key`) out of the signed request data, configurable via the `excludedRequestParams` of `ComponentUtil`
+- Admin components without an `acl_resource` now require the `ADMIN_RESOURCE` of the admin controller that rendered the page, and are denied otherwise (instead of falling back to `Loki_Components::index`)
+- Send the admin form key as header instead of URL parameter
+- Escape messages without a configured renderer before they are transferred to the browser
+- Only show admin exception messages that are meant for the user, as plain text
+
+### Added
+- Block argument `require_customer_login` to only allow updates of a component by logged-in customers
+
+### Deprecated
+- `Loki\Components\Plugin\AddCspInlineScripts`, which is no longer registered as a plugin
 
 ## [2.10.3] - 20 November 2026
 ### Fixed

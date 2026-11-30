@@ -115,8 +115,12 @@ class ImageRenderer implements ArgumentInterface
         string $sourceFile,
         array $attributes = []
     ): string {
-        if (false === $sourceFile) {
+        if ($sourceFile === '') {
             return $this->getOutputError('No source file');
+        }
+
+        if (false === str_ends_with(strtolower($sourceFile), '.svg')) {
+            return $this->getOutputError('Source file "' . $sourceFile . '" is not an SVG file');
         }
 
         if (false === $this->fileDriver->isFile($sourceFile)) {
@@ -196,7 +200,7 @@ class ImageRenderer implements ArgumentInterface
         string $svgContents,
         array $attributes = []
     ): string {
-        $svgElement = new SimpleXMLElement($svgContents);
+        $svgElement = new SimpleXMLElement($svgContents, LIBXML_NONET);
         $svgElement->registerXPathNamespace(
             'svg', 'http://www.w3.org/2000/svg'
         );

@@ -60,7 +60,7 @@ class BlockRenderer extends AbstractRenderer
         } catch (InvalidArgumentException|RuntimeException $e) {
             if ($this->isDeveloperMode()) {
                 $msg = $blockName . ': ' . $e->getMessage();
-                return '<!-- WARNING: ' . $msg . ' -->';
+                return '<!-- WARNING: ' . str_replace(['--', '<', '>'], ['- -', '&lt;', '&gt;'], $msg) . ' -->';
             }
 
             return '';

@@ -204,6 +204,25 @@ class AddHtmlAttributesToComponentBlockTest extends TestCase
         $this->assertStringContainsString(' data-foo="a&quot;b"', $this->getFirstTag($html));
     }
 
+    #[AppIsolation(true)]
+    public function testSkipsInvalidHtmlAttributeNames(): void
+    {
+        $html = $this->renderComponent(self::BLOCK_NAME, [
+            'html_attributes' => [
+                'onclick="alert(1)" data-x' => 'foo',
+                'data-y><script>alert(1)</script' => 'bar',
+                'data-valid' => 'baz',
+                ':class' => 'cssClass',
+            ],
+        ]);
+
+        $firstTag = $this->getFirstTag($html);
+        $this->assertStringNotContainsString('onclick', $html);
+        $this->assertStringNotContainsString('<script>alert(1)', $html);
+        $this->assertStringContainsString(' data-valid="baz"', $firstTag);
+        $this->assertStringContainsString(' :class="cssClass"', $firstTag);
+    }
+
     private function applyObserver(string $html): string
     {
         $layout = ObjectManager::getInstance()->get(LayoutInterface::class);

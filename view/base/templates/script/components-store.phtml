@@ -50,11 +50,13 @@ use Magento\Framework\View\Element\Template;
                 });
             },
             exists(component) {
-                return document.getElementById(component.elementId);
+                const element = document.getElementById(component.elementId);
+
+                return !!element && element.hasAttribute('x-data');
             },
             removeInvisibleComponents() {
                 this.getComponentArray().forEach((component) => {
-                    if(!this.exists(component)) {
+                    if (component.elementId && !this.exists(component)) {
                         delete this.components[component.id];
                     }
                 });

@@ -363,6 +363,9 @@ if ($interval < 10) {
                 });
             });
 
+            // Components that are no longer rendered would otherwise keep counting in validations
+            Alpine.store('LokiComponents').removeInvisibleComponents();
+
             this.restoreBlurredValues(blurredValues);
 
             if (typedValue && this.restoreTypedValue(typedValue)) {

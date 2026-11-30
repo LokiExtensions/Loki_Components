@@ -3,6 +3,7 @@ import {test, expect} from '@loki/test';
 import {configure, TEST_PAGE_HANDLES, THEMES, waitForLokiComponents} from './helpers/configure';
 
 declare const Alpine: any;
+declare const LokiAjaxQueue: any;
 
 const COMPONENTS = [
     {id: 'LokiComponentsTestDummy1', blockId: 'loki-components.test.dummy1', elementId: 'loki-components-test-dummy1'},
@@ -86,6 +87,31 @@ for (const theme of THEMES) {
 
             expect(ids).toContain('LokiComponentsTestDummy1');
             expect(ids).not.toContain('LokiComponentsTestDummy2');
+        });
+
+        test('drops a component that an AJAX update no longer renders', async ({page}) => {
+            const ids = await page.evaluate(() => {
+                const html = '<html><body><div id="loki-components-test-dummy2" style="display:none">'
+                    + '<!-- Not rendered: loki-components.test.dummy2 --></div></body></html>';
+                LokiAjaxQueue.updateTargetsAfterPost([{component: {targets: ['loki-components-test-dummy2']}}], html);
+                return Alpine.store('LokiComponents').getComponentIds();
+            });
+
+            expect(ids).toContain('LokiComponentsTestDummy1');
+            expect(ids).not.toContain('LokiComponentsTestDummy2');
+        });
+
+        test('keeps a component that an AJAX update renders again', async ({page}) => {
+            const ids = await page.evaluate(() => {
+                const html = '<html><body>'
+                    + document.getElementById('loki-components-test-dummy2')?.outerHTML
+                    + '</body></html>';
+                LokiAjaxQueue.updateTargetsAfterPost([{component: {targets: ['loki-components-test-dummy2']}}], html);
+                return Alpine.store('LokiComponents').getComponentIds();
+            });
+
+            expect(ids).toContain('LokiComponentsTestDummy1');
+            expect(ids).toContain('LokiComponentsTestDummy2');
         });
     });
 }

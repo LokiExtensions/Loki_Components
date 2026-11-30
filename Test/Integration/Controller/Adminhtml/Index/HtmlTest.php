@@ -11,6 +11,7 @@ use Loki\Components\Test\Integration\Dummy\DummyRepositoryStorage;
 use Loki\Components\Test\Integration\Traits\RegisterTestComponents;
 use Loki\Components\Util\Controller\RepositoryDispatcher;
 use Loki\Components\Util\Security\AjaxSignature;
+use Loki\Components\ViewModel\Messages;
 use Magento\Backend\App\Action\Context;
 use Magento\Backend\Model\Auth;
 use Magento\Framework\Data\Form\FormKey;
@@ -21,10 +22,13 @@ use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\AuthorizationInterface;
 use Loki\Components\Util\Controller\LayoutLoader;
 use Magento\Framework\Controller\Result\Json;
+use Magento\Framework\Message\MessageInterface;
 use Magento\Framework\View\Element\AbstractBlock;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\AppIsolation;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 #[AppArea('adminhtml')]
 class HtmlTest extends TestCase
@@ -34,7 +38,15 @@ class HtmlTest extends TestCase
     private const BLOCK_NAME = 'loki-components.utils.local-messages';
     private const BLOCK_MARKER = 'loki-components-messages';
     private const ACL_RESOURCE = 'Loki_Components::index';
+    private const PAGE_ACL_RESOURCE = 'Magento_Sales::actions_view';
     private const BLOCK_ACL_RESOURCE = 'Magento_Sales::sales';
+    private const PAGE_REQUEST = [
+        'route_name' => 'sales',
+        'module_name' => 'sales',
+        'controller_module' => 'Magento_Sales',
+        'controller_name' => 'order',
+        'action_name' => 'view',
+    ];
 
     protected function setUp(): void
     {
@@ -51,7 +63,7 @@ class HtmlTest extends TestCase
     }
 
     #[AppIsolation(true)]
-    public function testDeniesUpdateWhenModuleAclResourceIsNotAllowed(): void
+    public function testDeniesUpdateWhenPageAclResourceIsNotAllowed(): void
     {
         $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
 
@@ -60,7 +72,7 @@ class HtmlTest extends TestCase
     }
 
     #[AppIsolation(true)]
-    public function testSavesUpdateWhenModuleAclResourceIsAllowed(): void
+    public function testSavesUpdateWhenPageAclResourceIsAllowed(): void
     {
         $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
 
@@ -123,6 +135,100 @@ class HtmlTest extends TestCase
 
         $this->assertAccessDenied($controller->execute());
         $this->assertFalse($this->getStorage()->hasValue(self::BLOCK_NAME));
+    }
+
+    #[AppIsolation(true)]
+    public function testDeniesUpdateWithoutBlockOrPageAclResource(): void
+    {
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']], []);
+
+        $authorization = $this->createMock(AuthorizationInterface::class);
+        $authorization->expects($this->never())->method('isAllowed');
+        $controller = ObjectManager::getInstance()->create(Html::class, ['authorization' => $authorization]);
+
+        $this->assertAccessDenied($controller->execute());
+        $this->assertFalse($this->getStorage()->hasValue(self::BLOCK_NAME));
+    }
+
+    #[AppIsolation(true)]
+    public function testDeniesUpdateWhenPageIsTheLokiComponentsController(): void
+    {
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']], [
+            'route_name' => 'loki_components',
+            'module_name' => 'loki_components',
+            'controller_module' => 'Loki_Components',
+            'controller_name' => 'index',
+            'action_name' => 'html',
+        ]);
+
+        $authorization = $this->createMock(AuthorizationInterface::class);
+        $authorization->method('isAllowed')->willReturn(true);
+        $controller = ObjectManager::getInstance()->create(Html::class, ['authorization' => $authorization]);
+
+        $this->assertAccessDenied($controller->execute());
+        $this->assertFalse($this->getStorage()->hasValue(self::BLOCK_NAME));
+    }
+
+    #[AppIsolation(true)]
+    public function testBlockAclResourceTakesPrecedenceOverPageAclResource(): void
+    {
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
+
+        $this->getController(true, self::BLOCK_ACL_RESOURCE, self::BLOCK_ACL_RESOURCE)->execute();
+        $this->assertSame('foo', $this->getStorage()->getValue(self::BLOCK_NAME));
+    }
+
+    #[AppIsolation(true)]
+    public function testAcceptsFormKeyFromHeader(): void
+    {
+        $formKey = ObjectManager::getInstance()->get(FormKey::class)->getFormKey();
+        $request = $this->getRequest();
+        $request->setMethod(HttpRequest::METHOD_POST);
+        $request->setQuery(new Parameters(['isAjax' => 'true']));
+        $request->getHeaders()->addHeader(GenericHeader::fromString('X-Magento-Form-Key: ' . $formKey));
+
+        $this->assertTrue($this->getCsrfController(true)->validateForCsrf($request));
+    }
+
+    #[AppIsolation(true)]
+    public function testProcessUrlKeysAcceptsFormKeyFromHeaderOnly(): void
+    {
+        $this->prepareHeaderOnlyRequest(ObjectManager::getInstance()->get(FormKey::class)->getFormKey());
+
+        $this->assertTrue($this->getCsrfController(true)->_processUrlKeys());
+    }
+
+    #[AppIsolation(true)]
+    public function testProcessUrlKeysRefusesInvalidFormKeyFromHeader(): void
+    {
+        $this->prepareHeaderOnlyRequest('INVALIDADMINKEY1');
+
+        $this->assertFalse($this->getCsrfController(true)->_processUrlKeys());
+    }
+
+    #[AppIsolation(true)]
+    public function testShowsUserFacingExceptionAsPlainText(): void
+    {
+        $this->getStorage()->throwOnSave(self::BLOCK_NAME, new InvalidArgumentException('Invalid <b>value</b>'));
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
+
+        $this->getController(true)->execute();
+
+        $this->assertSame(['Invalid &lt;b&gt;value&lt;/b&gt;'], $this->getErrorMessages());
+    }
+
+    #[AppIsolation(true)]
+    public function testHidesInternalExceptionMessages(): void
+    {
+        $this->getStorage()->throwOnSave(self::BLOCK_NAME, new RuntimeException('SQLSTATE secret details'));
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
+
+        $this->getController(true)->execute();
+
+        $errorMessages = $this->getErrorMessages();
+        $this->assertCount(1, $errorMessages);
+        $this->assertStringNotContainsString('SQLSTATE', $errorMessages[0]);
+        $this->assertStringNotContainsString('<br/>', $errorMessages[0]);
     }
 
     public function testAdminResourceIsModuleAclResource(): void
@@ -236,6 +342,18 @@ class HtmlTest extends TestCase
         return ObjectManager::getInstance()->create(Html::class, ['context' => $context]);
     }
 
+    /**
+     * The BackendValidator calls _processUrlKeys() directly, while the browser only sends the form key as header
+     */
+    private function prepareHeaderOnlyRequest(string $formKey): void
+    {
+        $request = $this->getRequest();
+        $request->setMethod(HttpRequest::METHOD_POST);
+        $request->setQuery(new Parameters(['isAjax' => 'true']));
+        $request->setParam('form_key', null);
+        $request->getHeaders()->addHeader(GenericHeader::fromString('X-Magento-Form-Key: ' . $formKey));
+    }
+
     private function prepareCsrfRequest(string $formKey): void
     {
         $request = $this->getRequest();
@@ -251,7 +369,7 @@ class HtmlTest extends TestCase
 
     private function getController(
         bool $isAllowed,
-        string $expectedAclResource = self::ACL_RESOURCE,
+        string $expectedAclResource = self::PAGE_ACL_RESOURCE,
         ?string $blockAclResource = null
     ): Html {
         $authorization = $this->createMock(AuthorizationInterface::class);
@@ -297,14 +415,14 @@ class HtmlTest extends TestCase
         $this->assertStringNotContainsString(self::BLOCK_MARKER, (string)$response->getBody());
     }
 
-    private function prepareRequest(array $updates): void
+    private function prepareRequest(array $updates, array $pageRequest = self::PAGE_REQUEST): void
     {
         $payload = [
             'targets' => [self::BLOCK_NAME],
             'handles' => ['loki_messages'],
             'pageHandles' => [],
             'updates' => $updates,
-            'request' => [],
+            'request' => $pageRequest,
         ];
 
         $payload['signature'] = ObjectManager::getInstance()->get(AjaxSignature::class)->sign([
@@ -319,6 +437,22 @@ class HtmlTest extends TestCase
         $request = ObjectManager::getInstance()->get(HttpRequest::class);
         $request->setHeaders($headers);
         $request->setContent((string)json_encode($payload));
+    }
+
+    /**
+     * The controller moves the messages from the message manager into the Messages ViewModel
+     */
+    private function getErrorMessages(): array
+    {
+        $messages = json_decode(ObjectManager::getInstance()->get(Messages::class)->getMessagesAsJson(), true);
+        $errorMessages = [];
+        foreach ((array)$messages as $message) {
+            if (($message['type'] ?? '') === MessageInterface::TYPE_ERROR) {
+                $errorMessages[] = (string)$message['text'];
+            }
+        }
+
+        return $errorMessages;
     }
 
     private function getStorage(): DummyRepositoryStorage

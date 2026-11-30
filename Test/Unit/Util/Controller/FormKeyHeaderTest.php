@@ -32,4 +32,16 @@ class FormKeyHeaderTest extends TestCase
 
         $this->assertFalse((new FormKeyHeader($validator))->validate($request));
     }
+
+    public function testApplyHeaderDoesNotValidate(): void
+    {
+        $request = $this->createMock(HttpRequest::class);
+        $request->method('getHeader')->with('X-Magento-Form-Key')->willReturn('header-key');
+        $request->expects($this->once())->method('setParam')->with('form_key', 'header-key');
+
+        $validator = $this->createMock(Validator::class);
+        $validator->expects($this->never())->method('validate');
+
+        (new FormKeyHeader($validator))->applyHeader($request);
+    }
 }

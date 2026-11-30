@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Loki\Components\Controller\Adminhtml\Index;
 
 use Exception;
+use InvalidArgumentException;
 use Loki\Components\Component\ComponentInterface;
 use Loki\Components\Component\ComponentRegistry;
 use Loki\Components\Util\Controller\ComponentUpdate;
@@ -22,6 +23,7 @@ use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Controller\Result\Json as JsonResult;
 use Magento\Framework\Controller\Result\JsonFactory as JsonResultFactory;
 use Magento\Framework\Controller\ResultInterface;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Framework\View\LayoutInterface;
 use Loki\Components\Config\Config;
@@ -30,7 +32,9 @@ use Loki\Components\Controller\HtmlResultFactory;
 use Loki\Components\Exception\NoBlockFoundException;
 use Loki\Components\Exception\NoComponentFoundException;
 use Loki\Components\Exception\RedirectException;
+use Loki\Components\Util\Controller\AdminAclResolver;
 use Loki\Components\Util\Controller\AllowedTargets;
+use Loki\Components\Util\Controller\FormKeyHeader;
 use Loki\Components\Util\Controller\LayoutLoader;
 use Loki\Components\Util\Controller\RepositoryDispatcher;
 use Loki\Components\Util\Controller\RenderFlag;
@@ -58,7 +62,9 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
         private readonly Messages $messages,
         private readonly ComponentUpdateFactory $componentUpdateFactory,
         private readonly RenderFlag $renderFlag,
-        private readonly AllowedTargets $allowedTargets
+        private readonly AllowedTargets $allowedTargets,
+        private readonly AdminAclResolver $adminAclResolver,
+        private readonly FormKeyHeader $formKeyHeader
     ) {
         parent::__construct($context);
     }
@@ -73,7 +79,8 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
         $updates = $this->sortUpdates($updates);
 
         foreach ($updates as $update) {
-            if (false === $this->authorization->isAllowed($this->getAclResource($update))) {
+            $aclResource = $this->adminAclResolver->resolve($update['block'], $this->getRequest());
+            if (null === $aclResource || false === $this->authorization->isAllowed($aclResource)) {
                 return $this->getAccessDeniedResult();
             }
         }
@@ -224,16 +231,6 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
         return $componentUpdates;
     }
 
-    private function getAclResource(array $update): string
-    {
-        $aclResource = $update['block']->getData('acl_resource');
-        if (is_string($aclResource) && $aclResource !== '') {
-            return $aclResource;
-        }
-
-        return self::ADMIN_RESOURCE;
-    }
-
     private function getAccessDeniedResult(): JsonResult
     {
         $json = $this->jsonResultFactory->create();
@@ -248,17 +245,15 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
 
     private function addGlobalException(Exception $exception): void
     {
-        $error = $exception->getMessage();
+        if ($exception instanceof LocalizedException || $exception instanceof InvalidArgumentException) {
+            $this->messageManager->addErrorMessage($exception->getMessage());
 
-        if ($this->config->isDebug()
-            && $this->appState->getMode() === AppState::MODE_DEVELOPER
-        ) {
-            $error .= '<br/> [' . $exception->getFile() . ' line '
-                . $exception->getLine() . '] <br/>';
-            $error .= $exception->getTraceAsString();
+            return;
         }
 
-        $this->messageManager->addErrorMessage($error);
+        $this->messageManager->addErrorMessage(
+            (string)__('Something went wrong while processing your request. Please try again.')
+        );
     }
 
     public function createCsrfValidationException(
@@ -270,5 +265,16 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
     public function validateForCsrf(RequestInterface $request): ?bool
     {
         return $this->_processUrlKeys();
+    }
+
+    /**
+     * The BackendValidator calls this method directly (instead of validateForCsrf()) for admin actions, so the form
+     * key header needs to be applied here
+     */
+    public function _processUrlKeys()
+    {
+        $this->formKeyHeader->applyHeader($this->getRequest());
+
+        return parent::_processUrlKeys();
     }
 }

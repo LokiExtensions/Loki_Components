@@ -58,7 +58,14 @@ class HtmlDispatchTest extends AbstractBackendController
             'handles' => ['loki_messages'],
             'pageHandles' => [],
             'updates' => [['blockName' => self::TARGET, 'update' => 'foo']],
-            'request' => [],
+            // The component is rendered on the order view page, so its ACL resource is required
+            'request' => [
+                'route_name' => 'sales',
+                'module_name' => 'sales',
+                'controller_module' => 'Magento_Sales',
+                'controller_name' => 'order',
+                'action_name' => 'view',
+            ],
         ];
 
         $payload['signature'] = $this->_objectManager->get(AjaxSignature::class)->sign([

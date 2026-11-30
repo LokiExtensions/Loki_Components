@@ -3,7 +3,9 @@
 namespace Loki\Components\Test\Unit\Util\Security;
 
 use Loki\Components\Util\Security\AjaxSignature;
+use Magento\Customer\Model\Context as CustomerContext;
 use Magento\Framework\App\DeploymentConfig;
+use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\App\State as AppState;
 use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\Exception\LocalizedException;
@@ -11,6 +13,7 @@ use Magento\Framework\Phrase;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 class AjaxSignatureTest extends TestCase
 {
@@ -24,7 +27,13 @@ class AjaxSignatureTest extends TestCase
     {
         $payload = self::DATA;
         $payload['binding'] = 'session';
-        $payload['scope'] = ['area' => 'frontend', 'store' => 'default', 'session' => hash('sha256', 'formkey1')];
+        $payload['scope'] = [
+            'area' => 'frontend',
+            'store' => 'default',
+            'logged_in' => false,
+            'group' => 0,
+            'session' => hash('sha256', 'formkey1'),
+        ];
         $key = hash_hmac('sha256', 'loki_components_ajax_signature', 'secret');
         $expected = hash_hmac('sha256', (string)json_encode($payload, JSON_UNESCAPED_SLASHES), $key);
 
@@ -35,7 +44,7 @@ class AjaxSignatureTest extends TestCase
     {
         $data = [...self::DATA, 'binding' => 'public'];
         $payload = $data;
-        $payload['scope'] = ['area' => 'frontend', 'store' => 'default'];
+        $payload['scope'] = ['area' => 'frontend', 'store' => 'default', 'logged_in' => false, 'group' => 0];
         $key = hash_hmac('sha256', 'loki_components_ajax_signature', 'secret');
         $expected = hash_hmac('sha256', (string)json_encode($payload, JSON_UNESCAPED_SLASHES), $key);
 
@@ -103,7 +112,13 @@ class AjaxSignatureTest extends TestCase
     {
         $payload = self::DATA;
         $payload['binding'] = 'session';
-        $payload['scope'] = ['area' => 'frontend', 'store' => 'default', 'session' => hash('sha256', 'formkey1')];
+        $payload['scope'] = [
+            'area' => 'frontend',
+            'store' => 'default',
+            'logged_in' => false,
+            'group' => 0,
+            'session' => hash('sha256', 'formkey1'),
+        ];
         $rawSignature = hash_hmac('sha256', (string)json_encode($payload, JSON_UNESCAPED_SLASHES), 'secret');
 
         $this->assertNotSame($rawSignature, $this->getAjaxSignature('secret')->sign(self::DATA));
@@ -139,6 +154,28 @@ class AjaxSignatureTest extends TestCase
         );
     }
 
+    public function testSignatureDependsOnLoggedInState(): void
+    {
+        $this->assertNotSame(
+            $this->getAjaxSignature('secret', 'frontend', 'default', false, 1)->sign(self::DATA),
+            $this->getAjaxSignature('secret', 'frontend', 'default', true, 1)->sign(self::DATA)
+        );
+    }
+
+    public function testSignatureDependsOnCustomerGroup(): void
+    {
+        $this->assertNotSame(
+            $this->getAjaxSignature('secret', 'frontend', 'default', true, 1)->sign(self::DATA),
+            $this->getAjaxSignature('secret', 'frontend', 'default', true, 2)->sign(self::DATA)
+        );
+    }
+
+    public function testSignFailsWithoutCryptKey(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->getAjaxSignature('')->sign(self::DATA);
+    }
+
     public function testSignWithoutAreaCode(): void
     {
         $this->assertMatchesRegularExpression(
@@ -171,6 +208,8 @@ class AjaxSignatureTest extends TestCase
         string $cryptKey,
         ?string $areaCode = 'frontend',
         string $storeCode = 'default',
+        bool $isLoggedIn = false,
+        int $customerGroupId = 0,
         string $formKey = 'formkey1'
     ): AjaxSignature {
         $deploymentConfig = $this->createMock(DeploymentConfig::class);
@@ -191,6 +230,12 @@ class AjaxSignatureTest extends TestCase
         $formKeyModel = $this->createMock(FormKey::class);
         $formKeyModel->method('getFormKey')->willReturn($formKey);
 
-        return new AjaxSignature($deploymentConfig, $appState, $storeManager, $formKeyModel);
+        $httpContext = $this->createMock(HttpContext::class);
+        $httpContext->method('getValue')->willReturnMap([
+            [CustomerContext::CONTEXT_AUTH, $isLoggedIn],
+            [CustomerContext::CONTEXT_GROUP, $customerGroupId],
+        ]);
+
+        return new AjaxSignature($deploymentConfig, $appState, $storeManager, $formKeyModel, $httpContext);
     }
 }

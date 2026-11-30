@@ -2,12 +2,15 @@
 
 namespace Loki\Components\Util\Security;
 
+use Magento\Customer\Model\Context as CustomerContext;
 use Magento\Framework\App\Area;
 use Magento\Framework\App\DeploymentConfig;
+use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\App\State as AppState;
 use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Store\Model\StoreManagerInterface;
+use RuntimeException;
 
 class AjaxSignature
 {
@@ -28,6 +31,7 @@ class AjaxSignature
         private readonly AppState $appState,
         private readonly StoreManagerInterface $storeManager,
         private readonly FormKey $formKey,
+        private readonly HttpContext $httpContext,
     ) {
     }
 
@@ -56,6 +60,8 @@ class AjaxSignature
         $data['scope'] = [
             'area' => $areaCode,
             'store' => $this->getStoreCode(),
+            'logged_in' => (bool)$this->httpContext->getValue(CustomerContext::CONTEXT_AUTH),
+            'group' => (int)$this->httpContext->getValue(CustomerContext::CONTEXT_GROUP),
         ];
 
         if ($binding === self::BINDING_SESSION) {
@@ -80,6 +86,9 @@ class AjaxSignature
     private function getSigningKey(): string
     {
         $cryptKey = (string)$this->deploymentConfig->get('crypt/key');
+        if ($cryptKey === '') {
+            throw new RuntimeException('No crypt key configured');
+        }
 
         return hash_hmac('sha256', self::KEY_PURPOSE, $cryptKey);
     }

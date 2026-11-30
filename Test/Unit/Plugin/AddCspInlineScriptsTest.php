@@ -34,5 +34,9 @@ class AddCspInlineScriptsTest extends TestCase
         $plugin = new AddCspInlineScripts($replaceInlineScripts);
         $this->assertSame('<script>foo</script>', $plugin->afterToHtml($this->getBlockMock('checkout.foo'), '<script>foo</script>'));
         $this->assertSame('', $plugin->afterToHtml($this->getBlockMock('checkout.foo'), null));
+        $this->assertSame(
+            '<script>foo</script>',
+            $plugin->afterToHtml($this->getBlockMock('checkout.loki-components.foo'), '<script>foo</script>')
+        );
     }
 }

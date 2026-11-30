@@ -71,6 +71,23 @@ class ComponentRegistryTest extends TestCase
         $this->getRegistry()->getBlockNameFromElementId('unknown');
     }
 
+    public function testComponentDefinitionsAreOnlyIndexedOnce(): void
+    {
+        $xmlConfig = $this->createMock(XmlConfig::class);
+        $xmlConfig->expects($this->once())->method('getComponentDefinitions')->willReturn([
+            new ComponentDefinition('foo.bar', Component::class),
+        ]);
+
+        $registry = new ComponentRegistry($xmlConfig, $this->createMock(ComponentFactory::class), new IdConvertor());
+        foreach (['unknown1', 'unknown2'] as $componentName) {
+            try {
+                $registry->getComponentByName($componentName);
+                $this->fail('Unknown component should throw an exception');
+            } catch (NoComponentFoundException) {
+            }
+        }
+    }
+
     private function getRegistry(?ComponentFactory $componentFactory = null): ComponentRegistry
     {
         $xmlConfig = $this->createMock(XmlConfig::class);

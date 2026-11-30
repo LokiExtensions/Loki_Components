@@ -4,12 +4,16 @@ namespace Loki\Components\Component;
 
 use Magento\Framework\View\Element\AbstractBlock;
 use Loki\Components\Config\XmlConfig;
+use Loki\Components\Config\XmlConfig\Definition\ComponentDefinition;
 use Loki\Components\Exception\NoComponentFoundException;
 use Loki\Components\Util\IdConvertor;
 
 class ComponentRegistry
 {
     private array $components = [];
+
+    /** @var ComponentDefinition[]|null */
+    private ?array $componentDefinitionsByName = null;
 
     public function __construct(
         private readonly XmlConfig $xmlConfig,
@@ -84,12 +88,28 @@ class ComponentRegistry
      */
     private function createComponentByName(string $componentName): Component
     {
-        foreach ($this->xmlConfig->getComponentDefinitions() as $componentDefinition) {
-            if ($componentDefinition->getName() === $componentName) {
-                return $this->componentFactory->createFromDefinition($componentDefinition);
-            }
+        $componentDefinition = $this->getComponentDefinitionsByName()[$componentName] ?? null;
+        if ($componentDefinition instanceof ComponentDefinition) {
+            return $this->componentFactory->createFromDefinition($componentDefinition);
         }
 
         throw new NoComponentFoundException('Could not create component "' . $componentName . '"');
+    }
+
+    /**
+     * This registry is consulted for every rendered block, so do not loop through all definitions every time
+     *
+     * @return ComponentDefinition[]
+     */
+    private function getComponentDefinitionsByName(): array
+    {
+        if ($this->componentDefinitionsByName === null) {
+            $this->componentDefinitionsByName = [];
+            foreach ($this->xmlConfig->getComponentDefinitions() as $componentDefinition) {
+                $this->componentDefinitionsByName[$componentDefinition->getName()] ??= $componentDefinition;
+            }
+        }
+
+        return $this->componentDefinitionsByName;
     }
 }

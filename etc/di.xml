@@ -35,10 +35,6 @@
         </arguments>
     </type>
 
-    <type name="Magento\Framework\View\Element\Template">
-        <plugin name="Loki_Components::addCspInlineScripts" type="Loki\Components\Plugin\AddCspInlineScripts"/>
-    </type>
-
     <type name="Loki\Components\Validator\ValidatorRegistry">
         <arguments>
             <argument name="validators" xsi:type="array">

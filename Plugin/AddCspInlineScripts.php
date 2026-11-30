@@ -17,7 +17,7 @@ class AddCspInlineScripts
 
     public function afterToHtml(Template $block, $html): string
     {
-        if (false === strstr((string)$block->getNameInLayout(), 'loki-components')) {
+        if (false === str_starts_with((string)$block->getNameInLayout(), 'loki-components')) {
             return (string)$html;
         }
 

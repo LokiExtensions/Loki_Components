@@ -11,4 +11,8 @@
             </argument>
         </arguments>
     </type>
+
+    <type name="Magento\Framework\View\Element\Template">
+        <plugin name="Loki_Components::addCspInlineScripts" type="Loki\Components\Plugin\AddCspInlineScripts"/>
+    </type>
 </config>

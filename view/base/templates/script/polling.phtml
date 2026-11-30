@@ -29,6 +29,18 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
 ?>
 <script>
     (() => {
+        const isSafeRedirectUrl = url => {
+            if (typeof url !== 'string' || url === '') {
+                return false;
+            }
+
+            try {
+                return ['http:', 'https:'].includes(new URL(url, window.location.href).protocol);
+            } catch (e) {
+                return false;
+            }
+        };
+
         const pollingInterval = setInterval(() => {
             const formKey = (window.MageCookies && MageCookies.get('form_key')) || window.LOKI_FORM_KEY || '';
             fetch(<?= /* @noEscape */ json_encode($componentUtil->getPollingUrl(), $jsonFlags) ?> + '?isAjax=true', {
@@ -68,7 +80,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
                                     Alpine.store('Message').addMessage(messageType, dataPart.message);
                                 }
 
-                                if (dataPart.redirectUrl) {
+                                if (isSafeRedirectUrl(dataPart.redirectUrl)) {
                                     if (dataPart.redirectMessage) {
                                         Alpine.store('Message').addWarningMessage(dataPart.redirectMessage);
                                     }

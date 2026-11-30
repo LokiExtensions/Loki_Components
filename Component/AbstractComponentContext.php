@@ -3,8 +3,7 @@ declare(strict_types=1);
 
 namespace Loki\Components\Component;
 
-use Magento\Framework\Exception\LocalizedException;
-use Magento\Framework\Phrase;
+use BadMethodCallException;
 use Throwable;
 
 class AbstractComponentContext implements ComponentContextInterface
@@ -33,17 +32,14 @@ class AbstractComponentContext implements ComponentContextInterface
             }
         }
 
-        throw new LocalizedException(
-            new Phrase(
-                'Invalid method %1::%2. No object "%3": %4. Exceptions: %5',
-                [
-                    get_class($this),
-                    $methodName,
-                    $objectName,
-                    implode(', ', array_keys($this->dependencies)),
-                    implode(', ', $exceptionMessages),
-                ]
-            )
-        );
+        // Not a LocalizedException, because these internals should never be shown to a customer
+        throw new BadMethodCallException(sprintf(
+            'Invalid method %s::%s. No object "%s": %s. Exceptions: %s',
+            get_class($this),
+            $methodName,
+            $objectName,
+            implode(', ', array_keys($this->dependencies)),
+            implode(', ', $exceptionMessages)
+        ));
     }
 }

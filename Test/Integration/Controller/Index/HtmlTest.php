@@ -241,6 +241,30 @@ class HtmlTest extends TestCase
     }
 
     #[AppIsolation(true)]
+    #[DataProvider('getUnsafeRedirectUrls')]
+    public function testRedirectExceptionWithUnsafeUrlDoesNotRedirect(string $url): void
+    {
+        $redirectException = new RedirectException();
+        $redirectException->setUrl($url);
+        $this->getStorage()->throwOnSave(self::DUMMY1, $redirectException);
+
+        $this->prepareRequest([self::DUMMY1], [['blockName' => self::DUMMY1, 'update' => 'foo']]);
+        $response = $this->executeController();
+
+        $this->assertSame(['redirect' => ''], json_decode((string)$response->getBody(), true));
+        $this->assertFalse($response->getHeader('X-Loki-Redirect'));
+    }
+
+    public static function getUnsafeRedirectUrls(): array
+    {
+        return [
+            'javascript' => ['javascript:alert(document.domain)'],
+            'data' => ['data:text/html,<script>alert(1)</script>'],
+            'protocol relative' => ['//evil.example.com/'],
+        ];
+    }
+
+    #[AppIsolation(true)]
     #[ConfigFixture('loki_components/general/debug', 0, 'store', 'default')]
     public function testExceptionIsAddedAsGenericErrorMessage(): void
     {

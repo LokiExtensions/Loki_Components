@@ -3,6 +3,7 @@
 namespace Loki\Components\Test\Integration\Util\Block;
 
 use Loki\Components\Util\Block\ImageRenderer;
+use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\State as AppState;
 use Magento\Framework\View\Element\Template;
@@ -153,12 +154,41 @@ class ImageRendererTest extends TestCase
         $this->assertStringNotContainsString('--><script>', $output);
     }
 
+    public function testIconOutputDoesNotReadNonSvgFiles(): void
+    {
+        $output = $this->getImageRenderer()->getIconOutput($this->getDirectoryList()->getRoot().'/app/etc/env.php');
+
+        $this->assertStringNotContainsString('crypt', $output);
+        $this->assertStringNotContainsString('<?php', $output);
+        $this->assertStringNotContainsString('<svg', $output);
+    }
+
+    public function testSvgWithExternalEntityIsNotExpanded(): void
+    {
+        $file = $this->getDirectoryList()->getPath(DirectoryList::VAR_DIR).'/loki-components-xxe-test.svg';
+        file_put_contents($file, '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
+            .'<svg xmlns="http://www.w3.org/2000/svg"><text>&xxe;</text></svg>');
+
+        try {
+            $output = $this->getImageRenderer()->getIconOutput($file);
+        } finally {
+            unlink($file);
+        }
+
+        $this->assertStringNotContainsString('root:', $output);
+    }
+
     private function getBlock(array $data = []): Template
     {
         $block = ObjectManager::getInstance()->get(LayoutInterface::class)->createBlock(Template::class, '', ['data' => $data]);
         $this->assertInstanceOf(Template::class, $block);
 
         return $block;
+    }
+
+    private function getDirectoryList(): DirectoryList
+    {
+        return ObjectManager::getInstance()->get(DirectoryList::class);
     }
 
     private function getImageRenderer(): ImageRenderer

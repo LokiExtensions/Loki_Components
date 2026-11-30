@@ -17,6 +17,7 @@ use Loki\Components\Util\Component\JsDataProvider;
 
 class AddHtmlAttributesToComponentBlock implements ObserverInterface
 {
+    private const ATTRIBUTE_NAME_PATTERN = '/^[a-zA-Z_:@][a-zA-Z0-9_:@.\-]*\z/';
     private const FIRST_TAG_PATTERN = '/^<([a-zA-Z][a-zA-Z0-9-]*)(?=[\s\/>])((?:"[^"]*"|\'[^\']*\'|[^\'">])*)>/';
 
     public function __construct(
@@ -96,6 +97,10 @@ EOF;
         $htmlAttributes = [];
         foreach ($attributes as $attributeName => $attributeValue) {
             $attributeName = $this->convertAlpineShorthand((string)$attributeName);
+            if (false === $this->isValidAttributeName($attributeName)) {
+                continue;
+            }
+
             if (in_array(strtolower($attributeName), $existingAttributeNames, true)) {
                 continue;
             }
@@ -133,6 +138,11 @@ EOF;
         }
 
         return $attributeName;
+    }
+
+    private function isValidAttributeName(string $attributeName): bool
+    {
+        return (bool)preg_match(self::ATTRIBUTE_NAME_PATTERN, $attributeName);
     }
 
     private function escapeAttributeValue(mixed $value): string

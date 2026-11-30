@@ -79,6 +79,17 @@ class BlockRendererTest extends TestCase
         $this->assertSame('', $html);
     }
 
+    public function testWarningCommentCannotBeClosedEarly(): void
+    {
+        $html = $this->getBlockRenderer()->html(
+            $this->createBlock('loki-components.test.ancestor'),
+            'foo--><script>alert(1)</script>'
+        );
+
+        $this->assertStringNotContainsString('--><script>', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+    }
+
     private function createBlock(string $name, string $template = ''): Template
     {
         $layout = ObjectManager::getInstance()->get(LayoutInterface::class);

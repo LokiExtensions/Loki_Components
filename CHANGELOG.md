@@ -5,21 +5,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [2.11.0] - 01 December 2026
 ### Security
-- Do not render the session form key into pages that might end up in the full page cache: The `form_key` cookie is generated in the browser instead, so visitors no longer share a known form key
-- Replace the CSP plugin on every template block (which also trusted injected scripts) with an explicit list of static script blocks in the `allowedBlocks` of `Yireo_CspUtilities`
-- Bind the AJAX signature to the form key of the session, unless the page might end up in the full page cache (`binding` is `public`), so that signatures can not be reused by other visitors
-- Leave marketing params (`utm_*`, `gclid`, ...) and internal params (`form_key`, `isAjax`, admin `key`) out of the signed request data, configurable via the `excludedRequestParams` of `ComponentUtil`
-- Admin components without an `acl_resource` now require the `ADMIN_RESOURCE` of the admin controller that rendered the page, and are denied otherwise (instead of falling back to `Loki_Components::index`)
-- Send the admin form key as header instead of URL parameter
-- Escape messages without a configured renderer before they are transferred to the browser
-- Only show admin exception messages that are meant for the user, as plain text
+- Do not render the session form key into cacheable pages or URLs: the `form_key` cookie is generated in the browser and the form key is only sent via the `X-Magento-Form-Key` header
+- Only accept signed parameters in AJAX requests and validate the types of targets, handles and request data (400 instead of a TypeError)
+- Bind the AJAX signature to the session (unless the page is public), the customer login state and the customer group, so signed payloads can not be replayed by other visitors; leave marketing and internal params out of the signed data
+- Only allow http(s) and absolute-path redirect URLs in AJAX responses and the polling script
+- Admin AJAX controller: require the ACL resource of rendered targets (or the `ADMIN_RESOURCE` of the page controller, denied otherwise), accept the form key header and only show user-facing exception messages
+- Throw a `BadMethodCallException` for unknown component context methods, so internals are not shown to customers
+- Escape messages without a configured renderer
+- Harden HTML output: `ImageRenderer` only reads SVG files without network access, `BlockRenderer` neutralizes its developer comment and invalid `html_attributes` names are skipped
+- Replace the CSP plugin on every template block (which also trusted injected scripts) with an allowlist of static script blocks in the `allowedBlocks` of `Yireo_CspUtilities`
 
 ### Added
 - Block argument `require_customer_login` to only allow updates of a component by logged-in customers
+- `FilterScope::getPath()` with all keys leading to a filtered value, so filters can tell nested properties apart
+
+### Changed
+- Look up component definitions by name instead of looping through all definitions for every rendered block
 
 ### Fixed
-- Return a JSON redirect instead of an error when a `RedirectException` is thrown while loading the layout of the (admin) AJAX controller (for instance, an expired quote)
+- Return a JSON redirect instead of an error when a `RedirectException` is thrown while loading the layout (for instance, an expired quote)
+- Remove components from the store that an AJAX update no longer renders, so their stale state no longer blocks validation
+- Forget the open state of a modal that is no longer rendered (e.g. the checkout login dialog popping open again as guest)
+- Translate the email and date validation messages (incl. nl_NL)
+- Validate the polling interval setting as digits instead of a yes/no select
 
 ### Deprecated
 - `Loki\Components\Plugin\AddCspInlineScripts`, which is no longer registered as a plugin

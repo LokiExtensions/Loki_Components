@@ -39,13 +39,13 @@
         {
             "path": "loki_components/general/polling_interval",
             "label": "Generic settings > Polling Interval",
-            "description": "If you have added polling handlers, set this to an interval with which you want those polling handlers to act."
+            "description": "If you have added polling handlers, set this to an interval (in milliseconds, at least 500) with which you want those polling handlers to act."
         }
     ],
     "tests": {
-        "unit": 203,
-        "integration": 168,
-        "functional": 50
+        "unit": 234,
+        "integration": 208,
+        "functional": 57
     },
     "phpcs_severity": "9",
     "phpstan_level": "3",

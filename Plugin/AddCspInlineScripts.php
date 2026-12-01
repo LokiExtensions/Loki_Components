@@ -3,7 +3,6 @@
 namespace Loki\Components\Plugin;
 
 use Magento\Framework\View\Element\Template;
-use Yireo\CspUtilities\Util\ReplaceInlineScripts;
 
 /**
  * @deprecated No longer registered as a plugin: this trusted every script in the output of any block with
@@ -12,11 +11,6 @@ use Yireo\CspUtilities\Util\ReplaceInlineScripts;
  */
 class AddCspInlineScripts
 {
-    public function __construct(
-        ReplaceInlineScripts $replaceInlineScripts
-    ) {
-    }
-
     public function afterToHtml(Template $block, $html): string
     {
         return (string)$html;

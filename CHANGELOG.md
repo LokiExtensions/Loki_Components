@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Block argument `require_customer_login` to only allow updates of a component by logged-in customers
 
+### Fixed
+- Return a JSON redirect instead of an error when a `RedirectException` is thrown while loading the layout of the (admin) AJAX controller (for instance, an expired quote)
+
 ### Deprecated
 - `Loki\Components\Plugin\AddCspInlineScripts`, which is no longer registered as a plugin
 

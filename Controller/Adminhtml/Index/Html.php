@@ -81,7 +81,11 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
             return $this->getInvalidRequestResult($exception->getMessage());
         }
 
-        $layout = $this->layoutLoader->load($data['handles'], $data['pageHandles'], true);
+        try {
+            $layout = $this->layoutLoader->load($data['handles'], $data['pageHandles'], true);
+        } catch (RedirectException $redirectException) {
+            return $this->getJsonRedirect($redirectException);
+        }
 
         $updates = $this->enrichUpdates($data['updates'], $layout);
         $updates = $this->sortUpdates($updates);

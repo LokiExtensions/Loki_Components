@@ -74,7 +74,11 @@ class Html implements HttpPostActionInterface, CsrfAwareActionInterface
             return $this->getInvalidRequestResult($exception->getMessage());
         }
 
-        $layout = $this->layoutLoader->load($data['handles'], $data['pageHandles'], true);
+        try {
+            $layout = $this->layoutLoader->load($data['handles'], $data['pageHandles'], true);
+        } catch (RedirectException $redirectException) {
+            return $this->getJsonRedirect($redirectException);
+        }
 
         $updates = $this->getComponentUpdates($data['updates'], $layout);
         $updates = $this->sortUpdates($updates);

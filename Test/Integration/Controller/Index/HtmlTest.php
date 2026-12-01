@@ -9,6 +9,7 @@ use Loki\Components\Exception\RedirectException;
 use Loki\Components\Test\Integration\Dummy\DummyRepository;
 use Loki\Components\Test\Integration\Dummy\DummyRepositoryStorage;
 use Loki\Components\Test\Integration\Traits\RegisterTestComponents;
+use Loki\Components\Util\Controller\LayoutLoader;
 use Loki\Components\Util\Security\AjaxSignature;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\Request\Http as HttpRequest;
@@ -265,6 +266,48 @@ class HtmlTest extends TestCase
     }
 
     #[AppIsolation(true)]
+    public function testRedirectExceptionDuringLayoutLoadReturnsJsonRedirect(): void
+    {
+        $redirectException = (new RedirectException('No items in cart'))->setUrl('https://example.com/checkout/cart');
+
+        $messageManager = $this->createMock(MessageManager::class);
+        $messageManager->expects($this->once())->method('addErrorMessage')->with('No items in cart');
+
+        $this->prepareRequest([self::DUMMY1], [['blockName' => self::DUMMY1, 'update' => 'foo']]);
+
+        $controller = ObjectManager::getInstance()->create(Html::class, [
+            'messageManager' => $messageManager,
+            'layoutLoader' => $this->getThrowingLayoutLoader($redirectException),
+        ]);
+        $result = $controller->execute();
+        $this->assertInstanceOf(Json::class, $result);
+
+        $response = $this->renderResult($result);
+        $this->assertSame(
+            ['redirect' => 'https://example.com/checkout/cart'],
+            json_decode((string)$response->getBody(), true)
+        );
+        $this->assertSame('https://example.com/checkout/cart', $response->getHeader('X-Loki-Redirect')->getFieldValue());
+        $this->assertFalse($this->getStorage()->hasValue(self::DUMMY1));
+    }
+
+    #[AppIsolation(true)]
+    public function testRedirectExceptionDuringLayoutLoadWithUnsafeUrlDoesNotRedirect(): void
+    {
+        $redirectException = (new RedirectException())->setUrl('javascript:alert(document.domain)');
+
+        $this->prepareRequest([self::DUMMY1], [['blockName' => self::DUMMY1, 'update' => 'foo']]);
+
+        $controller = ObjectManager::getInstance()->create(Html::class, [
+            'layoutLoader' => $this->getThrowingLayoutLoader($redirectException),
+        ]);
+        $response = $this->renderResult($controller->execute());
+
+        $this->assertSame(['redirect' => ''], json_decode((string)$response->getBody(), true));
+        $this->assertFalse($response->getHeader('X-Loki-Redirect'));
+    }
+
+    #[AppIsolation(true)]
     #[ConfigFixture('loki_components/general/debug', 0, 'store', 'default')]
     public function testExceptionIsAddedAsGenericErrorMessage(): void
     {
@@ -416,6 +459,14 @@ class HtmlTest extends TestCase
         $result->renderResult($response);
 
         return $response;
+    }
+
+    private function getThrowingLayoutLoader(RedirectException $redirectException): LayoutLoader
+    {
+        $layoutLoader = $this->createMock(LayoutLoader::class);
+        $layoutLoader->method('load')->willThrowException($redirectException);
+
+        return $layoutLoader;
     }
 
     private function getStorage(): DummyRepositoryStorage

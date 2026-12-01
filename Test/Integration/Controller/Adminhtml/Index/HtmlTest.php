@@ -367,6 +367,37 @@ class HtmlTest extends TestCase
     }
 
     #[AppIsolation(true)]
+    public function testRedirectExceptionDuringLayoutLoadReturnsJsonRedirect(): void
+    {
+        $redirectException = (new RedirectException())->setUrl('https://example.com/admin');
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
+
+        $result = $this->getControllerWithThrowingLayoutLoader($redirectException)->execute();
+        $this->assertInstanceOf(Json::class, $result);
+
+        $response = ObjectManager::getInstance()->create(HttpResponse::class);
+        $result->renderResult($response);
+        $this->assertSame(['redirect' => 'https://example.com/admin'], json_decode((string)$response->getBody(), true));
+        $this->assertSame('https://example.com/admin', $response->getHeader('X-Loki-Redirect')->getFieldValue());
+        $this->assertFalse($this->getStorage()->hasValue(self::BLOCK_NAME));
+    }
+
+    #[AppIsolation(true)]
+    public function testRedirectExceptionDuringLayoutLoadWithUnsafeUrlDoesNotRedirect(): void
+    {
+        $redirectException = (new RedirectException())->setUrl('javascript:alert(document.domain)');
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
+
+        $result = $this->getControllerWithThrowingLayoutLoader($redirectException)->execute();
+        $this->assertInstanceOf(Json::class, $result);
+
+        $response = ObjectManager::getInstance()->create(HttpResponse::class);
+        $result->renderResult($response);
+        $this->assertSame(['redirect' => ''], json_decode((string)$response->getBody(), true));
+        $this->assertFalse($response->getHeader('X-Loki-Redirect'));
+    }
+
+    #[AppIsolation(true)]
     public function testDoesNotRenderTargetsWithDisallowedAclResource(): void
     {
         $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']], targets: [
@@ -464,6 +495,20 @@ class HtmlTest extends TestCase
         }
 
         return ObjectManager::getInstance()->create(Html::class, $arguments);
+    }
+
+    private function getControllerWithThrowingLayoutLoader(RedirectException $redirectException): Html
+    {
+        $authorization = $this->createMock(AuthorizationInterface::class);
+        $authorization->method('isAllowed')->willReturn(true);
+
+        $layoutLoader = $this->createMock(LayoutLoader::class);
+        $layoutLoader->method('load')->willThrowException($redirectException);
+
+        return ObjectManager::getInstance()->create(Html::class, [
+            'authorization' => $authorization,
+            'layoutLoader' => $layoutLoader,
+        ]);
     }
 
     private function getLayoutLoaderWithBlockAclResource(

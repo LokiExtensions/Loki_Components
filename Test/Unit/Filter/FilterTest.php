@@ -68,6 +68,26 @@ class FilterTest extends TestCase
         $this->assertSame(['street', 'city'], $spy->properties);
     }
 
+    public function testFiltersArraysRecursivelyWithPaths(): void
+    {
+        $spy = new class implements FilterInterface {
+            public array $paths = [];
+
+            public function filter(mixed $value, FilterScope $scope): mixed
+            {
+                $this->paths[] = $scope->getPath();
+                return $value;
+            }
+        };
+
+        $this->getFilter(['spy' => $spy])->filter($this->getComponent(['spy']), [
+            'street' => 'main',
+            'nested' => ['city' => 'amsterdam', 'lines' => ['first']],
+        ]);
+
+        $this->assertSame([['street'], ['nested', 'city'], ['nested', 'lines', 0]], $spy->paths);
+    }
+
     public function testSkipsUnfilteredPropertiesOfBlock(): void
     {
         $block = $this->createMock(AbstractBlock::class);

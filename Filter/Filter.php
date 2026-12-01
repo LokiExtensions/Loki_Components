@@ -18,7 +18,8 @@ class Filter
         ComponentInterface $component,
         mixed $data = null,
         mixed $propertyName = null,
-        int $depth = 0
+        int $depth = 0,
+        array $path = []
     ): mixed {
         if ($depth >= $this->recursionDepth) {
             throw new RecursionException('Too many array levels');
@@ -31,6 +32,7 @@ class Filter
         $filterScope = $this->filterScopeFactory->create();
         $filterScope->setComponent($component);
         $filterScope->setProperty($propertyName);
+        $filterScope->setPath($path);
 
         if (empty($data) || is_bool($data) || is_int($data) || is_float($data)) {
             return $data;
@@ -55,7 +57,8 @@ class Filter
                     $component,
                     $value,
                     $propertyName,
-                    $depth + 1
+                    $depth + 1,
+                    [...$path, $propertyName]
                 );
             }
 

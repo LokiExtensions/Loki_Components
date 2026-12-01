@@ -14,6 +14,7 @@ class FilterScopeTest extends TestCase
 
         $this->assertNull($filterScope->getComponent());
         $this->assertNull($filterScope->getProperty());
+        $this->assertSame([], $filterScope->getPath());
     }
 
     public function testSettersAndGetters(): void
@@ -25,6 +26,9 @@ class FilterScopeTest extends TestCase
 
         $this->assertSame($component, $filterScope->getComponent());
         $this->assertSame('email', $filterScope->getProperty());
+
+        $filterScope->setPath(['address', 'email']);
+        $this->assertSame(['address', 'email'], $filterScope->getPath());
 
         $filterScope->setComponent(null);
         $this->assertNull($filterScope->getComponent());

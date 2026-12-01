@@ -9,6 +9,11 @@ class FilterScope
     private ComponentInterface|null $component = null;
     private mixed $property = null;
 
+    /**
+     * @var array<int, int|string>
+     */
+    private array $path = [];
+
     public function getComponent(): ?ComponentInterface
     {
         return $this->component;
@@ -27,5 +32,23 @@ class FilterScope
     public function setProperty(mixed $property): void
     {
         $this->property = $property;
+    }
+
+    /**
+     * Keys leading from the top of the filtered data to the current value, including the property itself
+     *
+     * @return array<int, int|string>
+     */
+    public function getPath(): array
+    {
+        return $this->path;
+    }
+
+    /**
+     * @param array<int, int|string> $path
+     */
+    public function setPath(array $path): void
+    {
+        $this->path = $path;
     }
 }

@@ -1,0 +1,42 @@
+schema_version: "1.6.0"
+id: LOKI-COMPONENTS-2026-001
+published: "2026-12-02T00:00:00Z"
+modified: "2026-12-02T00:00:00Z"
+aliases: []
+summary: Form key exposure, replayable AJAX signatures, unsafe redirects and missing admin authorization
+details: >
+  The session form key was rendered into HTML that could end up in the full page cache and was used to
+  initialize the form_key cookie, so visitors could share a known form key, which weakens the CSRF
+  protection of the store. The admin form key was sent as URL parameter. Signed AJAX payloads were not
+  bound to the session, the customer login state or the customer group, so a payload signed on a page
+  of a logged-in customer could be replayed by other visitors, and unsigned query and POST parameters
+  were merged next to the signed parameters, allowing a request to add parameters read by component
+  repositories. Redirect URLs in AJAX responses and the polling script were not limited to http(s) or
+  absolute paths. The admin AJAX controller fell back to Loki_Components::index when a component had no
+  ACL resource and showed internal exception messages. Messages without a configured renderer were not
+  escaped, ImageRenderer could read non-SVG files and resolve network entities, and the CSP plugin
+  trusted every script in the output of blocks with "loki-components" in their name, including injected
+  scripts. Version 2.11.0 fixes these issues.
+severity:
+  - type: CVSS_V3
+    score: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N"
+affected:
+  - package:
+      ecosystem: Packagist
+      name: loki/magento2-components
+    ranges:
+      - type: ECOSYSTEM
+        events:
+          - introduced: "0"
+          - fixed: "2.11.0"
+references:
+  - type: PACKAGE
+    url: https://github.com/LokiExtensions/Loki_Components
+database_specific:
+  cwe_ids:
+    - CWE-352
+    - CWE-294
+    - CWE-601
+    - CWE-862
+    - CWE-79
+    - CWE-209

@@ -1,20 +1,31 @@
 <?php declare(strict_types=1);
 
-/** @version 2.12.0 */
+/** @version 2.12.1 */
 
+use Loki\Components\Factory\ViewModelFactory;
+use Loki\Components\Util\Block\GetElementId;
 use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Framework\View\Element\Template;
 use Loki\CssUtils\Util\CssClass;
 
 /** @var Template $block */
 /** @var Escaper $escaper */
 /** @var CssClass $css */
+/** @var ViewModelFactory $viewModelFactory */
+
+/** @var GetElementId $getElementId */
+$getElementId = $viewModelFactory->get(GetElementId::class);
+$ancestorBlock = $block->getAncestorBlock();
+$elementId = $ancestorBlock instanceof AbstractBlock
+    ? $getElementId->execute($ancestorBlock) . '-messages'
+    : $getElementId->execute($block);
 ?>
 <div aria-live="polite" aria-atomic="true">
     <template x-if="hasLocalMessages">
         <ul
             class="loki-components-messages <?= $escaper->escapeHtml($css('')) ?>"
-            id="<?= $escaper->escapeHtml($block->getDomId()) ?>">
+            id="<?= $escaper->escapeHtmlAttr($elementId) ?>">
             <template x-for="message in messages">
                 <li :class="message.type" x-text="message.text"></li>
             </template>

@@ -4,8 +4,9 @@ namespace Loki\Components\Util\Block;
 
 use Loki\Components\Util\IdConvertor;
 use Magento\Framework\View\Element\AbstractBlock;
+use Magento\Framework\View\Element\Block\ArgumentInterface;
 
-class GetElementId
+class GetElementId implements ArgumentInterface
 {
     public function __construct(
         private readonly IdConvertor $idConvertor,

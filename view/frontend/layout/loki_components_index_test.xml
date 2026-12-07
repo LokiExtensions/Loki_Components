@@ -26,6 +26,7 @@
                     <argument name="js_component_name" xsi:type="string">LokiComponentToggle</argument>
                 </arguments>
             </block>
+            <block name="loki-components.test.messages" template="Loki_Components::test/messages.phtml" cacheable="false"/>
             <block name="loki-components.test.modal" template="Loki_Components::test/modal.phtml" cacheable="false"/>
             <block name="loki-components.test.tabs" template="Loki_Components::test/tabs.phtml" cacheable="false"/>
         </referenceContainer>

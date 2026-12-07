@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-/** @version 2.11.0 */
+/** @version 2.12.0 */
 
 use Magento\Framework\Escaper;
 use Magento\Framework\View\Element\Template;
@@ -10,12 +10,14 @@ use Loki\CssUtils\Util\CssClass;
 /** @var Escaper $escaper */
 /** @var CssClass $css */
 ?>
-<template x-if="hasLocalMessages">
-    <ul
-        class="loki-components-messages <?= $escaper->escapeHtml($css('')) ?>"
-        id="<?= $escaper->escapeHtml($block->getDomId()) ?>">
-        <template x-for="message in messages">
-            <li :class="message.type" x-text="message.text"></li>
-        </template>
-    </ul>
-</template>
+<div aria-live="polite" aria-atomic="true">
+    <template x-if="hasLocalMessages">
+        <ul
+            class="loki-components-messages <?= $escaper->escapeHtml($css('')) ?>"
+            id="<?= $escaper->escapeHtml($block->getDomId()) ?>">
+            <template x-for="message in messages">
+                <li :class="message.type" x-text="message.text"></li>
+            </template>
+        </ul>
+    </template>
+</div>

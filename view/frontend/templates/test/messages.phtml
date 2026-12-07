@@ -1,0 +1,17 @@
+<?php
+
+declare(strict_types=1);
+
+/** @version 2.12.0 */
+
+use Loki\Components\Util\Block\BlockRenderer;
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+/** @var BlockRenderer $blockRenderer */
+?>
+<div class="loki-components-test-messages">
+    <?= /* @noEscape */ $blockRenderer->html($block, 'loki-components.utils.local-messages') ?>
+</div>

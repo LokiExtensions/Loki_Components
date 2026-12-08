@@ -28,6 +28,7 @@
         "loki-components.test.dummy-html",
         "loki-components.test.dummy1",
         "loki-components.test.dummy2",
+        "loki-components.test.messages",
         "loki-components.test.toggle"
     ],
     "config": [
@@ -44,8 +45,8 @@
     ],
     "tests": {
         "unit": 234,
-        "integration": 208,
-        "functional": 57
+        "integration": 211,
+        "functional": 61
     },
     "phpcs_severity": "9",
     "phpstan_level": "3",

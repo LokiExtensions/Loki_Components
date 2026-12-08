@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.12.0] - 08 December 2026
+### Added
+- Local messages are wrapped in a persistent, polite `aria-live` region so screen readers announce them
+
+### Fixed
+- Local messages list rendered an empty `id` attribute; it now gets a unique id derived from the parent component (or the block element id)
+
 ## [2.11.0] - 01 December 2026
 ### Security
 - Do not render the session form key into cacheable pages or URLs: the `form_key` cookie is generated in the browser and the form key is only sent via the `X-Magento-Form-Key` header

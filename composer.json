@@ -7,8 +7,10 @@
     ],
     "type": "magento2-module",
     "require": {
+        "ext-dom": "*",
         "ext-json": "*",
         "ext-pcre": "*",
+        "ext-simplexml": "*",
         "laminas/laminas-http": "^2.16",
         "laminas/laminas-stdlib": "^3.0",
         "loki/magento2-base": "^1.3.1",

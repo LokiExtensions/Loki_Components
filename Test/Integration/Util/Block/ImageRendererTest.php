@@ -178,6 +178,64 @@ class ImageRendererTest extends TestCase
         $this->assertStringNotContainsString('root:', $output);
     }
 
+    public function testSvgActiveContentIsRemoved(): void
+    {
+        $output = $this->renderSvgFile(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" onload="alert(1)">'
+            .'<script>alert(2)</script>'
+            .'<g ONclick="alert(3)"><a xlink:href=" java&#x09;script:alert(4)"><path d="M0 0h10"/></a></g>'
+            .'<a href="javascript:alert(5)"><path d="M0 0h10"/></a>'
+            .'<foreignObject><div xmlns="http://www.w3.org/1999/xhtml" onclick="alert(6)">x</div></foreignObject>'
+            .'<set attributeName="href" to="javascript:alert(7)"/>'
+            .'<animate attributeName="href" values="data:text/html,alert(8)"/>'
+            .'</svg>',
+            ['class' => 'icon']
+        );
+
+        $this->assertStringStartsWith('<svg', $output);
+        $this->assertStringContainsString('class="icon"', $output);
+        $this->assertStringNotContainsString('alert', $output);
+        $this->assertStringNotContainsString('<script', $output);
+        $this->assertStringNotContainsString('foreignObject', $output);
+        $this->assertDoesNotMatchRegularExpression('/\son[a-z]+=/i', $output);
+    }
+
+    public function testSvgWithoutActiveContentIsKeptIntact(): void
+    {
+        $output = $this->renderSvgFile(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">'
+            .'<style>.a{fill:red}</style><path id="p" class="a" d="M0 0h10" opacity="0.5"/>'
+            .'<use xlink:href="#p"/><a href="https://example.com/"><circle r="1"/></a></svg>'
+        );
+
+        $this->assertStringContainsString('<style>.a{fill:red}</style>', $output);
+        $this->assertStringContainsString('opacity="0.5"', $output);
+        $this->assertStringContainsString('xlink:href="#p"', $output);
+        $this->assertStringContainsString('href="https://example.com/"', $output);
+    }
+
+    public function testCallerAttributesAreNotSanitized(): void
+    {
+        $output = $this->renderSvgFile(
+            '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h10"/></svg>',
+            ['@click' => 'open = true']
+        );
+
+        $this->assertStringContainsString('@click="open = true"', $output);
+    }
+
+    private function renderSvgFile(string $svgContents, array $attributes = []): string
+    {
+        $file = $this->getDirectoryList()->getPath(DirectoryList::VAR_DIR).'/loki-components-sanitize-test.svg';
+        file_put_contents($file, $svgContents);
+
+        try {
+            return $this->getImageRenderer()->getIconOutput($file, $attributes);
+        } finally {
+            unlink($file);
+        }
+    }
+
     private function getBlock(array $data = []): Template
     {
         $block = ObjectManager::getInstance()->get(LayoutInterface::class)->createBlock(Template::class, '', ['data' => $data]);

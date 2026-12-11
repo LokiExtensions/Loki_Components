@@ -2,6 +2,9 @@
 
 namespace Loki\Components\Util\Block;
 
+use DOMAttr;
+use DOMElement;
+use DOMXPath;
 use Exception;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\App\State as AppState;
@@ -207,6 +210,7 @@ class ImageRenderer implements ArgumentInterface
         $svgElement->registerXPathNamespace(
             'xlink', 'http://www.w3.org/1999/xlink'
         );
+        $this->sanitizeSvg($svgElement);
 
         foreach ($attributes as $attributeName => $attributeValue) {
             if (is_array($attributeValue)) {
@@ -228,6 +232,54 @@ class ImageRenderer implements ArgumentInterface
         $xmlString = str_replace("<?xml version=\"1.0\"?>\n", '', $xmlString);
 
         return $xmlString;
+    }
+
+    private function sanitizeSvg(SimpleXMLElement $svgElement): void
+    {
+        $domElement = dom_import_simplexml($svgElement);
+        if (null === $domElement->ownerDocument) {
+            return;
+        }
+
+        $xpath = new DOMXPath($domElement->ownerDocument);
+
+        $unsafeElements = $xpath->query(
+            '//*[local-name()="script" or local-name()="foreignObject"]',
+            $domElement
+        );
+        foreach (iterator_to_array($unsafeElements ?: []) as $unsafeElement) {
+            $unsafeElement->parentNode?->removeChild($unsafeElement);
+        }
+
+        $attributes = $xpath->query('//@*', $domElement);
+        foreach (iterator_to_array($attributes ?: []) as $attribute) {
+            if (false === $attribute instanceof DOMAttr || false === $this->isUnsafeSvgAttribute($attribute)) {
+                continue;
+            }
+
+            $ownerElement = $attribute->ownerElement;
+            if ($ownerElement instanceof DOMElement) {
+                $ownerElement->removeAttributeNode($attribute);
+            }
+        }
+    }
+
+    private function isUnsafeSvgAttribute(DOMAttr $attribute): bool
+    {
+        $name = strtolower($attribute->localName ?? $attribute->nodeName);
+        if (str_starts_with($name, 'on')) {
+            return true;
+        }
+
+        if (false === in_array($name, ['href', 'to', 'from', 'values'], true)) {
+            return false;
+        }
+
+        $value = strtolower((string)preg_replace('/[\x00-\x20]+/', '', $attribute->value));
+
+        return str_contains($value, 'javascript:')
+            || str_contains($value, 'vbscript:')
+            || str_contains($value, 'data:text/html');
     }
 
     private function getOutputError(string $error): string

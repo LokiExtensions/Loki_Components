@@ -26,6 +26,7 @@
         "yireo/magento2-csp-utilities": "^1.0.2"
     },
     "require-dev": {
+        "giorgiosironi/eris": "^1.0",
         "loki/magento2-functional-tests": "@dev",
         "phpunit/phpunit": "^9.0|^10.0",
         "yireo/magento2-integration-test-helper": "~0.0"

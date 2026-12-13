@@ -13,6 +13,8 @@ use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\Controller\Result\JsonFactory as JsonResultFactory;
 use Magento\Framework\Controller\ResultInterface;
+use Psr\Log\LoggerInterface;
+use Throwable;
 
 class Polling implements HttpPostActionInterface, CsrfAwareActionInterface
 {
@@ -20,6 +22,7 @@ class Polling implements HttpPostActionInterface, CsrfAwareActionInterface
         private readonly JsonResultFactory $jsonResultFactory,
         private readonly PollingHandlerListing $pollingHandlerListing,
         private readonly FormKeyHeader $formKeyHeader,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -27,7 +30,14 @@ class Polling implements HttpPostActionInterface, CsrfAwareActionInterface
     {
         $data = [];
         foreach ($this->pollingHandlerListing->getHandlers() as $handler) {
-            $data = array_merge($data, $handler->execute());
+            try {
+                $data = array_merge($data, $handler->execute());
+            } catch (Throwable $exception) {
+                $this->logger->error('Polling handler {handler} failed.', [
+                    'handler' => $handler::class,
+                    'exception' => $exception,
+                ]);
+            }
         }
 
         $jsonResult = $this->jsonResultFactory->create();

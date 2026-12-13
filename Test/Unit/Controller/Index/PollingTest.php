@@ -10,6 +10,7 @@ use Loki\Components\Util\Controller\FormKeyHeader;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 class PollingTest extends TestCase
 {
@@ -22,7 +23,7 @@ class PollingTest extends TestCase
             }
         };
 
-        $otherHandler = $this->createMock(PollingHandlerInterface::class);
+        $otherHandler = $this->createStub(PollingHandlerInterface::class);
         $otherHandler->method('execute')->willReturn(['other' => ['foo' => 'bar']]);
 
         $this->assertSame(
@@ -31,6 +32,28 @@ class PollingTest extends TestCase
                 'other' => ['foo' => 'bar'],
             ],
             $this->executeController([$messageHandler, $otherHandler])
+        );
+    }
+
+    public function testLogsFailedHandlerAndReturnsOnlySuccessfulResults(): void
+    {
+        $before = $this->createStub(PollingHandlerInterface::class);
+        $before->method('execute')->willReturn(['before' => true]);
+        $failure = new \Error('Internal handler detail');
+        $failed = $this->createStub(PollingHandlerInterface::class);
+        $failed->method('execute')->willThrowException($failure);
+        $after = $this->createStub(PollingHandlerInterface::class);
+        $after->method('execute')->willReturn(['after' => true]);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error')->with(
+            $this->anything(),
+            ['handler' => $failed::class, 'exception' => $failure]
+        );
+
+        $this->assertSame(
+            ['before' => true, 'after' => true],
+            $this->executeController([$before, $failed, $after], $logger)
         );
     }
 
@@ -44,22 +67,23 @@ class PollingTest extends TestCase
         $this->assertSame([], (new PollingHandlerListing())->getHandlers());
     }
 
-    private function executeController(array $handlers): array
+    private function executeController(array $handlers, ?LoggerInterface $logger = null): array
     {
         $data = null;
-        $json = $this->createMock(Json::class);
+        $json = $this->createStub(Json::class);
         $json->method('setData')->willReturnCallback(function ($value) use (&$data, $json) {
             $data = $value;
             return $json;
         });
 
-        $jsonFactory = $this->createMock(JsonFactory::class);
+        $jsonFactory = $this->createStub(JsonFactory::class);
         $jsonFactory->method('create')->willReturn($json);
 
         $controller = new Polling(
             $jsonFactory,
             new PollingHandlerListing($handlers),
-            $this->createMock(FormKeyHeader::class)
+            $this->createStub(FormKeyHeader::class),
+            $logger ?? $this->createStub(LoggerInterface::class)
         );
         $this->assertSame($json, $controller->execute());
 

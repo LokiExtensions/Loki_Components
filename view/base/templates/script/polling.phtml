@@ -29,15 +29,18 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
 ?>
 <script>
     (() => {
-        const isSafeRedirectUrl = url => {
-            if (typeof url !== 'string' || url === '') {
-                return false;
+        const getSafeRedirectUrl = url => {
+            if (typeof url !== 'string' || !url.trim()) {
+                return null;
             }
 
             try {
-                return ['http:', 'https:'].includes(new URL(url, window.location.href).protocol);
+                const target = new URL(url, window.location.href);
+                return ['http:', 'https:'].includes(target.protocol) && target.origin === window.location.origin
+                    ? target.href
+                    : null;
             } catch (e) {
-                return false;
+                return null;
             }
         };
 
@@ -80,14 +83,15 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
                                     Alpine.store('Message').addMessage(messageType, dataPart.message);
                                 }
 
-                                if (isSafeRedirectUrl(dataPart.redirectUrl)) {
+                                const redirectUrl = getSafeRedirectUrl(dataPart.redirectUrl);
+                                if (redirectUrl) {
                                     if (dataPart.redirectMessage) {
                                         Alpine.store('Message').addWarningMessage(dataPart.redirectMessage);
                                     }
 
                                     const seconds = 3;
                                     setTimeout(() => {
-                                        window.location = dataPart.redirectUrl;
+                                        window.location = redirectUrl;
                                     }, seconds * 1000)
                                 }
                             });

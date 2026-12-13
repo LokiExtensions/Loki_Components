@@ -28,6 +28,43 @@ for (const theme of THEMES) {
             expect(pollingRequests).toEqual([]);
         });
 
+        test('ignores off-origin and non-HTTP polling redirects', async ({page}) => {
+            await configure(page, {theme, config: {[POLLING_INTERVAL_PATH]: 500}});
+            await page.route('**' + POLLING_ENDPOINT + '**', route => route.fulfill({
+                json: [
+                    {redirectUrl: 'https://other.invalid/', redirectMessage: 'Blocked redirect'},
+                    {redirectUrl: '//other.invalid/', redirectMessage: 'Blocked redirect'},
+                    {redirectUrl: 'data:,test', redirectMessage: 'Blocked redirect'},
+                    {message: 'Polling complete'}
+                ]
+            }), {times: 1});
+
+            await openTestPage(page, TEST_PAGE_HANDLES);
+            await waitForLokiComponents(page);
+            const messages = () => page.evaluate(() =>
+                (window as any).Alpine.store('Message').messages.map((message: any) => message.text)
+            );
+            await expect.poll(messages).toContain('Polling complete');
+            expect(await messages()).not.toContain('Blocked redirect');
+        });
+
+        test('resolves a polling redirect against the page URL, not the document base', async ({page}) => {
+            await configure(page, {theme, config: {[POLLING_INTERVAL_PATH]: 500}});
+            await openTestPage(page, TEST_PAGE_HANDLES);
+            await waitForLokiComponents(page);
+            const destination = new URL('#polling-target', page.url());
+            await page.evaluate(() => {
+                const base = document.createElement('base');
+                base.href = '/different-base/';
+                document.head.prepend(base);
+            });
+            await page.route('**' + POLLING_ENDPOINT + '**', route => route.fulfill({
+                json: [{redirectUrl: '#polling-target'}]
+            }), {times: 1});
+
+            await expect(page).toHaveURL(destination.href, {timeout: 10000});
+        });
+
         test('polls the polling endpoint with the configured interval', async ({page}) => {
             await configure(page, {theme, config: {[POLLING_INTERVAL_PATH]: 500}});
 

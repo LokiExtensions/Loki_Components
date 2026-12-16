@@ -114,7 +114,7 @@ class Html implements HttpPostActionInterface, CsrfAwareActionInterface
         if ($this->allowRendering($data)) {
             try {
                 $targets = $this->allowedTargets->filter($data['targets'], $updates);
-                $htmlParts = $this->targetRenderer->render($layout, $targets);
+                $htmlParts = $this->targetRenderer->render($layout, $targets, isolated: true);
 
             } catch (RedirectException $redirectException) {
                 return $this->getJsonRedirect($redirectException);

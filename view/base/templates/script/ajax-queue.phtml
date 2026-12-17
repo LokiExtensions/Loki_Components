@@ -156,52 +156,37 @@ if ($interval < 10) {
                 return;
             }
 
-            const formKey = this.getFormKey();
+            const component = requests[0].component;
+            const paymentLoad = requests.length === 1 && component.lazyLoad
+                && component.blockId === 'loki-checkout.payment.methods';
 
-            const body = this.buildRequestBody(requests);
-            const headers = this.getPostHeaders(formKey);
-            if (body instanceof FormData) {
-                delete headers['Content-Type'];
-            }
-
-            await fetch(this.getPostUrl(), {
-                method: 'POST',
-                mode: 'same-origin',
-                headers: headers,
-                body: body
-            })
-                .then(async response => {
-                    const formKey = response.headers.get('x-magento-form-key');
-                    if (formKey) {
-                        this.setFormKey(formKey);
-                    }
-
-                    const body = await response.text();
-                    if (response.ok) {
-                        return body;
-                    }
-
-                    LokiComponentsLogger.error('Fetch error', response);
-
-                    const error = new Error(response.statusText);
-                    error.status = response.status;
-                    error.body = body;
-                    throw error;
-                })
+            await this.fetchComponentHtml(requests, paymentLoad)
                 .then(html => {
+                    let data;
                     try {
-                        const data = JSON.parse(html);
-                        if (data) {
-                            this.handleJson(data);
-                            return;
-                        }
+                        data = JSON.parse(html);
                     } catch (e) {
                     }
 
+                    if (data && (!paymentLoad || this.isSafeRedirectUrl(data.redirect)
+                        || (data.ajaxExpired && this.isSafeRedirectUrl(data.ajaxRedirect)))) {
+                        this.handleJson(data);
+                        return;
+                    }
+
+                    if (paymentLoad && !new DOMParser().parseFromString(html, 'text/html')
+                        .getElementById(component.elementId)) {
+                        throw new Error('Missing payment methods in the response');
+                    }
                     this.updateTargetsAfterPost(requests, html, postedAt);
                     this.afterPostSuccess(incomingRequests);
                 })
                 .catch(error => {
+                    if (paymentLoad) {
+                        this.showPaymentLoadError(component);
+                        return;
+                    }
+
                     let errorMessage = error.name;
                     if (error.body) {
                         errorMessage = error.body.split(/\r?\n/)[0];
@@ -219,6 +204,92 @@ if ($interval < 10) {
                 .finally(() => {
                     this.afterPostFinally(incomingRequests);
                 });
+        },
+        async fetchComponentHtml(requests, paymentLoad) {
+            const body = this.buildRequestBody(requests);
+            const fetchHtml = async formKey => {
+                const headers = this.getPostHeaders(formKey);
+                if (body instanceof FormData) {
+                    delete headers['Content-Type'];
+                }
+
+                const controller = paymentLoad ? new AbortController() : null;
+                const timeout = controller ? setTimeout(() => controller.abort(), 15000) : null;
+                try {
+                    const response = await fetch(this.getPostUrl(), {
+                        method: 'POST',
+                        mode: 'same-origin',
+                        headers,
+                        body,
+                        signal: controller?.signal,
+                    });
+                    return {response, html: await response.text()};
+                } finally {
+                    clearTimeout(timeout);
+                }
+            };
+
+            let {response, html} = await fetchHtml(this.getFormKey());
+<?php if ($initFormKeyCookie): ?>
+            const replacementKey = response.headers.get('x-magento-form-key');
+            if (paymentLoad && response.status === 400 && html.trim() === 'Invalid Form Key. Please refresh the page'
+                && replacementKey && /^[a-zA-Z0-9]{16}$/.test(replacementKey)) {
+                this.setFormKey(replacementKey);
+                const keyCount = document.cookie.split(';')
+                    .filter(cookie => cookie.trim().startsWith('form_key=')).length;
+                if (keyCount > 1 && MageCookies.domain && MageCookies.path === '/') {
+                    // Retire the legacy host-only cookie without touching the configured domain or session.
+                    const secure = location.protocol === 'https:' ? '; Secure' : '';
+                    document.cookie = 'form_key=; Path=/; Max-Age=0; SameSite=Lax' + secure;
+                }
+                ({response, html} = await fetchHtml(replacementKey));
+            }
+<?php endif; ?>
+
+            const formKey = response.headers.get('x-magento-form-key');
+            if (formKey) {
+                this.setFormKey(formKey);
+            }
+            if (!response.ok) {
+                LokiComponentsLogger.error('Fetch error', response);
+                const error = new Error(response.statusText);
+                error.status = response.status;
+                error.body = html;
+                throw error;
+            }
+            return html;
+        },
+        showPaymentLoadError(component) {
+            const payment = document.getElementById(component.elementId);
+            const previousRetry = payment?.querySelector('[data-payment-load-retry]');
+            const placeholder = previousRetry?.parentElement
+                ?? payment?.querySelector('input[type="radio"]:disabled')?.closest('[role="group"]');
+            const message = '<?= $escaper->escapeJs(__('We could not load payment methods. Please try again.')) ?>';
+            const messages = window.Alpine?.store('Message');
+            messages?.addErrorMessage(message);
+            if (!placeholder) {
+                return;
+            }
+
+            placeholder.removeAttribute('aria-busy');
+            if (previousRetry) {
+                previousRetry.disabled = false;
+                return;
+            }
+
+            const status = document.createElement('p');
+            status.setAttribute('role', 'status');
+            status.textContent = messages ? '' : message;
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.setAttribute('data-payment-load-retry', '');
+            retry.textContent = '<?= $escaper->escapeJs(__('Retry payment methods')) ?>';
+            retry.addEventListener('click', () => {
+                placeholder.setAttribute('aria-busy', 'true');
+                retry.disabled = true;
+                component.post(null);
+            });
+            placeholder.replaceChildren(status, retry);
         },
         afterPostSuccess(requests) {
             requests.forEach(request => {

@@ -22,7 +22,9 @@ class BlockRenderer extends AbstractRenderer
         array $data = []
     ): AbstractBlock {
         $this->ancestorBlock = $ancestorBlock;
-        $block = $this->layout->getBlock($blockName);
+        // AJAX responses are rendered with an isolated layout, which is not the shared layout injected here
+        $layout = $ancestorBlock->getLayout() ?? $this->layout;
+        $block = $layout->getBlock($blockName);
         if (false === $block instanceof AbstractBlock) {
             throw new RuntimeException(
                 (string)__('No block found with name "%1"', $blockName)

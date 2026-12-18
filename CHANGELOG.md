@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.12.1] - 18 December 2026
+### Fixed
+- Render utility blocks from the layout of the rendering block
+- Recover failed payment method loads
+- Isolate storefront target layout
+- Restrict redirects to the current origin
+- Isolate and log failed handlers
+- Strip active content from inlined SVG icons
+
+### Added
+- Render local messages through visibleMessages()
+
 ## [2.12.0] - 08 December 2026
 ### Added
 - Local messages are wrapped in a persistent, polite `aria-live` region so screen readers announce them

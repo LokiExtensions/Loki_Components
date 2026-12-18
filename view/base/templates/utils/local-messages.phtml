@@ -26,7 +26,7 @@ $elementId = $ancestorBlock instanceof AbstractBlock
         <ul
             class="loki-components-messages <?= $escaper->escapeHtml($css('')) ?>"
             id="<?= $escaper->escapeHtmlAttr($elementId) ?>">
-            <template x-for="message in messages">
+            <template x-for="message in visibleMessages">
                 <li :class="message.type" x-text="message.text"></li>
             </template>
         </ul>

@@ -188,8 +188,11 @@ $serverFormKey = $componentUtil->isPublicPage($block) ? '' : $componentUtil->get
         addError(messageText) {
             this.addMessage('error', messageText);
         },
+        visibleMessages() {
+            return this.messages;
+        },
         hasLocalMessages() {
-            return this.messages.length > 0;
+            return this.visibleMessages().length > 0;
         },
         destroy() {
             this.loadDestroyMethods();

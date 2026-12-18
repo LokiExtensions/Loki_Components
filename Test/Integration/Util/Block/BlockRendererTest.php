@@ -6,6 +6,7 @@ use Loki\Components\Util\Block\BlockRenderer;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\State as AppState;
 use Magento\Framework\View\Element\Template;
+use Magento\Framework\View\LayoutFactory;
 use Magento\Framework\View\LayoutInterface;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\AppIsolation;
@@ -58,6 +59,16 @@ class BlockRendererTest extends TestCase
 
         $this->assertStringContainsString('class="loki-components-test-dummy"', $html);
         $this->assertStringContainsString('loki-components.test.renderer-child', $html);
+    }
+
+    public function testHtmlUsesTheAncestorLayoutForNamedFragments(): void
+    {
+        $layout = ObjectManager::getInstance()->get(LayoutFactory::class)->create();
+        $ancestor = $layout->createBlock(Template::class, 'loki-components.test.isolated-ancestor');
+        $name = 'loki-components.test.isolated-fragment';
+        $layout->createBlock(Template::class, $name, ['data' => ['template' => 'Loki_Components::test/dummy.phtml']]);
+
+        self::assertStringContainsString('class="loki-components-test-dummy"', $this->getBlockRenderer()->html($ancestor, $name));
     }
 
     public function testHtmlOfUnknownBlockOnlyReturnsCommentInDeveloperMode(): void

@@ -44,9 +44,9 @@
         }
     ],
     "tests": {
-        "unit": 234,
-        "integration": 211,
-        "functional": 61
+        "unit": 235,
+        "integration": 215,
+        "functional": 63
     },
     "phpcs_severity": "9",
     "phpstan_level": "3",

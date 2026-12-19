@@ -1,4 +1,6 @@
-/Test export-ignore
+/Test/* export-ignore
+/Test/Integration -export-ignore
+/Test/Integration/* -export-ignore
 /stories export-ignore
 /hersir-additional.sh export-ignore
 /.github export-ignore

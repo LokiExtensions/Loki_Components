@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.12.2] - 19 December 2026
+### Fixed
+- Ship integration test base classes
+
 ## [2.12.1] - 18 December 2026
 ### Fixed
 - Render utility blocks from the layout of the rendering block

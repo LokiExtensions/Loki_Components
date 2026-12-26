@@ -210,11 +210,11 @@ if ($interval < 10) {
                         return;
                     }
 
-                    if (paymentLoad && !new DOMParser().parseFromString(html, 'text/html')
-                        .getElementById(component.elementId)) {
+                    const ajaxDocument = new DOMParser().parseFromString(html, 'text/html');
+                    if (paymentLoad && !ajaxDocument.getElementById(component.elementId)) {
                         throw new Error('Missing payment methods in the response');
                     }
-                    this.updateTargetsAfterPost(requests, html, postedAt);
+                    this.updateTargetsAfterPost(requests, ajaxDocument, postedAt);
                     this.afterPostSuccess(incomingRequests);
                 })
                 .catch(error => {
@@ -458,11 +458,12 @@ if ($interval < 10) {
 
             return [...new Set(targets)];
         },
-        updateTargetsAfterPost(requests, html, postedAt = null) {
+        updateTargetsAfterPost(requests, response, postedAt = null) {
             const typedValue = this.getValueTypedDuringPost(postedAt);
             const blurredValues = this.getBlurredValuesTypedDuringPost(requests, postedAt);
-            const parser = new DOMParser();
-            const ajaxDocument = parser.parseFromString(html, "text/html");
+            const ajaxDocument = typeof response === 'string'
+                ? new DOMParser().parseFromString(response, 'text/html')
+                : response;
 
             const messageScript = ajaxDocument.querySelector('script[type="text/x-loki-messages"]');
             if (messageScript) {
@@ -482,7 +483,7 @@ if ($interval < 10) {
 
                 Alpine.mutateDom(() => {
                     Alpine.destroyTree(targetElement);
-                    LokiHtmlReplacer.replace(targetElement, newTargetElement);
+                    LokiHtmlReplacer.replace(targetElement, newTargetElement, true);
                     // A tag-changing replacement initializes the new root itself.
                     if (targetElement.isConnected) {
                         Alpine.initTree(targetElement);

@@ -3,6 +3,7 @@ import {test, expect} from '@loki/test';
 import {configure, TEST_PAGE_HANDLES, THEMES, waitForLokiComponents} from './helpers/configure';
 
 declare const Alpine: any;
+declare const LokiAjaxQueue: any;
 declare const LokiHtmlReplacer: any;
 
 for (const theme of THEMES) {
@@ -83,6 +84,69 @@ for (const theme of THEMES) {
             });
 
             expect(html).toBe('<span>Old</span>');
+        });
+
+        test('reuses parsed AJAX markup and only updates changed root attributes', async ({page}) => {
+            const result = await page.evaluate(() => {
+                const root = document.createElement('div');
+                root.id = 'loki-components-test-parsed';
+                root.setAttribute('class', 'unchanged');
+                root.setAttribute('data-change', 'before');
+                root.setAttribute('data-old', '');
+                root.innerHTML = '<div x-ignore><span x-ignore><input value="old"></span></div>';
+                document.body.appendChild(root);
+                const ignored = root.firstElementChild!;
+                const input = ignored.querySelector('input')!;
+                input.value = 'typed';
+                const html = `<div id="${root.id}" class="unchanged" data-change="after" data-new="">
+                    <div x-ignore><span x-ignore><input value="server"></span></div>
+                    <table><tbody><tr><td>Cell</td></tr></tbody></table>
+                    <select><option selected>Choice</option></select>
+                    <svg><circle r="2"></circle></svg>
+                    <template><strong>Template</strong></template>
+                    <script>document.body.dataset.lokiParsedScript = 'ran';</script>&nbsp;  </div>`;
+                const attributes = new MutationObserver(() => {});
+                attributes.observe(root, {attributes: true});
+                const parseHTML = LokiHtmlReplacer.parseHTML;
+                let fragmentParses = 0;
+                LokiHtmlReplacer.parseHTML = function (markup: string) {
+                    fragmentParses++;
+                    return parseHTML.call(this, markup);
+                };
+                try {
+                    LokiAjaxQueue.updateTargetsAfterPost([{component: {targets: [root.id]}}], html);
+                    return {
+                        writes: attributes.takeRecords().map(record => record.attributeName).sort(),
+                        fragmentParses,
+                        changed: root.getAttribute('data-change'),
+                        ignored: root.firstChild === ignored && ignored.querySelector('input') === input,
+                        value: input.value,
+                        cell: root.querySelector('td')?.textContent,
+                        choice: root.querySelector('select')?.value,
+                        svg: root.querySelector('circle')?.namespaceURI,
+                        template: root.querySelector('template')?.content.textContent,
+                        trailingText: root.lastChild?.textContent,
+                        scriptRan: document.body.hasAttribute('data-loki-parsed-script'),
+                    };
+                } finally {
+                    LokiHtmlReplacer.parseHTML = parseHTML;
+                    attributes.disconnect();
+                }
+            });
+
+            expect(result).toEqual({
+                writes: ['data-change', 'data-new', 'data-old'],
+                fragmentParses: 0,
+                changed: 'after',
+                ignored: true,
+                value: 'typed',
+                cell: 'Cell',
+                choice: 'Choice',
+                svg: 'http://www.w3.org/2000/svg',
+                template: 'Template',
+                trailingText: '\u00a0',
+                scriptRan: false,
+            });
         });
 
         test('swaps the element and initializes Alpine.js when the tag changes', async ({page}) => {

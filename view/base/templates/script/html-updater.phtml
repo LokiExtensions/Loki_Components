@@ -1,6 +1,6 @@
 <script>
     const LokiHtmlReplacer = {
-        replace(root, newRoot) {
+        replace(root, newRoot, fromResponse = false) {
             if (root.tagName !== newRoot.tagName) {
                 root.replaceWith(newRoot);
                 if (window.Alpine) {
@@ -15,15 +15,21 @@
             }
 
             root.getAttributeNames().forEach(attributeName => {
-                root.removeAttribute(attributeName);
+                if (!newRoot.hasAttribute(attributeName)) {
+                    root.removeAttribute(attributeName);
+                }
             });
 
             newRoot.getAttributeNames().forEach(attributeName => {
-                root.setAttribute(attributeName, newRoot.getAttribute(attributeName));
+                const value = newRoot.getAttribute(attributeName);
+                if (root.getAttribute(attributeName) !== value) {
+                    root.setAttribute(attributeName, value);
+                }
             });
 
-            const incomingHTML = newRoot.innerHTML;
-            const incomingFrag = this.parseHTML(incomingHTML);
+            const incomingFrag = fromResponse && newRoot instanceof HTMLElement && newRoot.tagName !== 'TEMPLATE'
+                ? this.cloneChildren(newRoot)
+                : this.parseHTML(newRoot.innerHTML);
 
             const existingSkips = root.querySelectorAll('[x-ignore]');
             existingSkips.forEach(oldEl => {
@@ -49,7 +55,32 @@
                 counterpart.replaceWith(oldEl);
             });
 
-            root.replaceChildren(...incomingFrag.childNodes);
+            root.replaceChildren(incomingFrag);
+        },
+
+        cloneChildren(newRoot) {
+            // Leave the response intact: a later target can be nested inside this one.
+            const range = newRoot.ownerDocument.createRange();
+            range.selectNodeContents(newRoot);
+            const fragment = range.cloneContents();
+
+            // Match trimming the serialized HTML, where a non-breaking space is an entity.
+            const first = fragment.firstChild;
+            const last = fragment.lastChild;
+            if (first?.nodeType === Node.TEXT_NODE) {
+                first.data = first.data.replace(/^[^\S\u00a0]+/, '');
+                if (!first.data) {
+                    first.remove();
+                }
+            }
+            if (last?.nodeType === Node.TEXT_NODE) {
+                last.data = last.data.replace(/[^\S\u00a0]+$/, '');
+                if (!last.data) {
+                    last.remove();
+                }
+            }
+
+            return fragment;
         },
 
         parseHTML(html) {

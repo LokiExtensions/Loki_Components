@@ -4,6 +4,7 @@ import {Page} from '@playwright/test';
 import {configure, TEST_PAGE_HANDLES, THEMES, waitForLokiComponents} from './helpers/configure';
 
 declare const Alpine: any;
+declare const LokiAjaxQueue: any;
 
 const HTML_ENDPOINT = '/loki_components/index/html';
 const POLLING_ENDPOINT = '/loki_components/index/polling';
@@ -132,6 +133,7 @@ for (const theme of THEMES) {
 
             await input.press('End');
             await input.pressSequentially('-typed');
+            await input.evaluate((element: HTMLInputElement) => element.setSelectionRange(2, 5));
 
             const responsePromise = page.waitForResponse(response => isHtmlEndpointPost(response.url(), response.request().method()));
             releaseResponse();
@@ -140,7 +142,8 @@ for (const theme of THEMES) {
             await expect(page.locator('#' + TARGET_ELEMENT)).toHaveAttribute('data-rendered', 'server');
             await expect(input).toHaveValue('old-typed');
             await expect(input).toBeFocused();
-            expect(await input.evaluate((element: HTMLInputElement) => element.selectionStart)).toBe('old-typed'.length);
+            expect(await input.evaluate((element: HTMLInputElement) => [element.selectionStart, element.selectionEnd]))
+                .toEqual([2, 5]);
         });
 
         test('keeps the value that is typed into a target and blurred while the request is underway', async ({page}) => {
@@ -186,6 +189,62 @@ for (const theme of THEMES) {
             await expect(page.locator('#' + TARGET_ELEMENT)).toHaveAttribute('data-rendered', 'server');
             await expect(input).toHaveValue('server');
         });
+
+        for (const [kind, expectedParses, expectedHooks] of [
+            ['ordinary', 1, ['success', 'finally']],
+            ['payment', 1, ['success', 'finally']],
+            ['missing payment', 1, ['finally']],
+            ['json', 0, ['finally']],
+        ] as const) {
+            test(`only parses HTML once: ${kind}`, async ({page}) => {
+                const result = await page.evaluate(async ({kind, targetId}) => {
+                    const target = document.getElementById(targetId)!;
+                    target.innerHTML = '<div role="group" aria-busy="true"><input type="radio" disabled></div>';
+                    const message = 'Single parse fixture';
+                    const messages = `<script type="text/x-loki-messages">${JSON.stringify([{type: 'notice', text: message}])}</script>`;
+                    const html = kind === 'json' ? JSON.stringify({error: message}) : messages
+                        + (kind === 'missing payment' ? '' : `<div id="${targetId}"><b>Updated</b></div>`);
+                    const hooks: string[] = [];
+                    const component = {
+                        blockId: 'loki-checkout.payment.methods',
+                        lazyLoad: kind === 'payment' || kind === 'missing payment',
+                        elementId: targetId,
+                        targets: [targetId, 'absent-target'],
+                        afterPostSuccess: () => hooks.push('success'),
+                        afterPostFinally: () => hooks.push('finally'),
+                    };
+                    const parse = DOMParser.prototype.parseFromString;
+                    let parses = 0;
+                    DOMParser.prototype.parseFromString = function (body, type) {
+                        if (type === 'text/html') {
+                            parses++;
+                        }
+                        return parse.call(this, body, type);
+                    };
+                    const queue = {...LokiAjaxQueue, fetchComponentHtml: async () => html};
+                    try {
+                        await queue.post([{component}]);
+                        return {
+                            parses,
+                            hooks,
+                            updated: target.querySelector('b')?.textContent === 'Updated',
+                            retry: !!target.querySelector('[data-payment-load-retry]'),
+                            messages: Alpine.store('Message').messages.filter((entry: {text: string}) => entry.text === message).length,
+                        };
+                    } finally {
+                        DOMParser.prototype.parseFromString = parse;
+                    }
+                }, {kind, targetId: TARGET_ELEMENT});
+
+                expect(result).toEqual({
+                    parses: expectedParses,
+                    hooks: expectedHooks,
+                    updated: kind === 'ordinary' || kind === 'payment',
+                    retry: kind === 'missing payment',
+                    messages: kind === 'missing payment' ? 0 : 1,
+                });
+            });
+        }
 
         test('does not leak variables into the global scope', async ({page}) => {
             const responsePromise = page.waitForResponse(response => isHtmlEndpointPost(response.url(), response.request().method()));

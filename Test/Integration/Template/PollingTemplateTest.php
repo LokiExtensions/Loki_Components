@@ -2,6 +2,7 @@
 
 namespace Loki\Components\Test\Integration\Template;
 
+use Loki\Components\Polling\PollingHandlerListing;
 use Loki\Components\Util\Controller\LayoutLoader;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\View\Element\AbstractBlock;
@@ -19,18 +20,27 @@ class PollingTemplateTest extends TestCase
     #[ConfigFixture('loki_components/general/polling_interval', 1500, 'store', 'default')]
     public function testRendersPollingScriptWithConfiguredInterval(): void
     {
+        $this->registerPollingHandler();
         $html = $this->renderPollingBlock();
 
         $this->assertStringContainsString('loki_components/index/polling', $html);
-        $this->assertStringContainsString('}, 1500);', $html);
+        $this->assertStringContainsString('const interval = 1500;', $html);
     }
 
     #[AppIsolation(true)]
     #[ConfigFixture('loki_components/general/polling_interval', 1500, 'store', 'default')]
     public function testBlockArgumentOverrulesConfiguredInterval(): void
     {
+        $this->registerPollingHandler();
         $html = $this->renderPollingBlock(['polling_interval' => 2500]);
-        $this->assertStringContainsString('}, 2500);', $html);
+        $this->assertStringContainsString('const interval = 2500;', $html);
+    }
+
+    #[AppIsolation(true)]
+    #[ConfigFixture('loki_components/general/polling_interval', 1500, 'store', 'default')]
+    public function testDoesNotPollWithoutConfiguredHandlers(): void
+    {
+        $this->assertStringNotContainsString('loki_components/index/polling', $this->renderPollingBlock());
     }
 
     #[AppIsolation(true)]
@@ -44,7 +54,17 @@ class PollingTemplateTest extends TestCase
     #[ConfigFixture('loki_components/general/polling_interval', 100, 'store', 'default')]
     public function testDoesNotPollWithTooShortInterval(): void
     {
+        $this->registerPollingHandler();
         $this->assertStringNotContainsString('loki_components/index/polling', $this->renderPollingBlock());
+    }
+
+    private function registerPollingHandler(): void
+    {
+        ObjectManager::getInstance()->configure([
+            PollingHandlerListing::class => [
+                'arguments' => ['handlers' => ['test' => ['instance' => 'UninstantiableHandler']]],
+            ],
+        ]);
     }
 
     private function renderPollingBlock(array $data = []): string

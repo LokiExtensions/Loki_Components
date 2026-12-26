@@ -139,13 +139,6 @@
             />
     </type>
 
-    <type name="Loki\Components\Util\Block\ChildRenderer">
-        <plugin
-            name="Loki_Components::addComponentViewModelToChildRenderer"
-            type="Loki\Components\Plugin\AddComponentViewModelToRendererPlugin"
-        />
-    </type>
-
     <type name="Loki\Components\Util\Block\TemplateRenderer">
         <plugin
             name="Loki_Components::addComponentViewModelToTemplateRenderer"

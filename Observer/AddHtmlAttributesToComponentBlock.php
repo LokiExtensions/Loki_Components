@@ -71,14 +71,15 @@ class AddHtmlAttributesToComponentBlock implements ObserverInterface
         $htmlAttributes = $this->getHtmlAttributes($component, $existingAttributes);
         $newTag = '<' . $tagName . ' ' . $htmlAttributes . $selfClosing . '>';
 
-        $html = $newTag . $this->getInitialDataElement($component) . substr($html, strlen($match[0]));
+        $minimalPlaceholder = true === $block->getData(AssignAdditionalBlockVariables::MINIMAL_LAZY_PLACEHOLDER_RENDER);
+        $html = $newTag . $this->getInitialDataElement($component, $minimalPlaceholder) . substr($html, strlen($match[0]));
 
         $transport->setHtml($html);
     }
 
-    private function getInitialDataElement(ComponentInterface $component): string
+    private function getInitialDataElement(ComponentInterface $component, bool $minimalPlaceholder): string
     {
-        $json = $this->getJsData($component);
+        $json = $this->getJsData($component, $minimalPlaceholder);
         return <<<EOF
 <data hidden x-ref="initialData">$json</data>
 EOF;
@@ -154,11 +155,14 @@ EOF;
         return htmlspecialchars((string)$value, ENT_COMPAT | ENT_HTML5, 'UTF-8', false);
     }
 
-    private function getJsData(ComponentInterface $component): string
+    private function getJsData(ComponentInterface $component, bool $minimalPlaceholder): string
     {
-        $componentData = $this->jsDataProvider->getComponentData($component);
+        $isAjax = $this->ajax->isAjax();
+        $componentData = $minimalPlaceholder && !$isAjax
+            ? $this->jsDataProvider->getLazyPlaceholderData($component)
+            : $this->jsDataProvider->getComponentData($component);
 
-        if ($this->ajax->isAjax()) {
+        if ($isAjax) {
             $componentData['ajax'] = true;
         }
 

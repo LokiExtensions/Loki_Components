@@ -5,6 +5,7 @@ namespace Loki\Components\Util\Component;
 use Loki\Components\Util\Block\GetElementId;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Loki\Components\Component\ComponentInterface;
+use Loki\Components\Component\ComponentViewModel;
 use Loki\Components\Util\CamelCaseConvertor;
 use Loki\Components\Util\IdConvertor;
 
@@ -19,14 +20,8 @@ class JsDataProvider implements ArgumentInterface
 
     public function getComponentData(ComponentInterface $component): array
     {
-        $data = [];
-        $data['id'] = $this->getComponentId($component);
-        $data['name'] = $this->getComponentName($component);
-        $data['targets'] = $this->getTargets($component);
-
+        $data = $this->getComponentIdentityAndTargets($component);
         $block = $component->getBlock();
-        $data['blockId'] = $block->getNameInLayout();
-        $data['elementId'] = $this->getElementId->execute($block);
         $data['validators'] = $component->getValidators();
         $data['filters'] = $component->getFilters();
 
@@ -43,6 +38,27 @@ class JsDataProvider implements ArgumentInterface
         }
 
         return $data;
+    }
+
+    public function getLazyPlaceholderData(ComponentInterface $component): array
+    {
+        $viewModel = $component->getViewModel();
+        if (!$viewModel instanceof ComponentViewModel) {
+            return $this->getComponentData($component);
+        }
+
+        $data = [
+            ...$this->getComponentIdentityAndTargets($component),
+            'lazyLoad' => true,
+            'lazyUpdate' => $viewModel->isLazyUpdate(),
+            'lazyUpdateTimeout' => $viewModel->getLazyUpdateTimeout(),
+            'skipQueue' => $viewModel->isSkipQueue(),
+        ];
+
+        $blockData = (array)$component->getBlock()->getJsData();
+        $overrides = array_intersect_key($blockData, $data + ['skipAjax' => false]);
+
+        return array_replace($data, $overrides);
     }
 
     public function getComponentName(ComponentInterface $component): string
@@ -67,6 +83,19 @@ class JsDataProvider implements ArgumentInterface
         $block = $component->getBlock();
 
         return $this->camelCaseConvertor->toCamelCase($block->getNameInLayout());
+    }
+
+    private function getComponentIdentityAndTargets(ComponentInterface $component): array
+    {
+        $block = $component->getBlock();
+
+        return [
+            'id' => $this->getComponentId($component),
+            'name' => $this->getComponentName($component),
+            'targets' => $this->getTargets($component),
+            'blockId' => $block->getNameInLayout(),
+            'elementId' => $this->getElementId->execute($block),
+        ];
     }
 
     private function getTargets(ComponentInterface $component): array

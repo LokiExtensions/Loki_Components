@@ -28,6 +28,15 @@ bin/magento module:enable Loki_Components
 ## Usage
 See [loki-extensions.com/docs/components](https://loki-extensions.com/docs/components)
 
+For a lazy-loaded block using `ComponentViewModel` or a subclass, set the
+boolean layout argument `lazy_load_minimal_data` to `true` to send only identity,
+targets, and queue settings in the placeholder. Enable it only if the
+placeholder and its Alpine initializer can run without the full component data
+and the first AJAX request is safe without the initial value. The first request
+still runs the normal update workflow. Leave the argument unset if the first
+request must post the component's initial value or if the placeholder needs
+custom JS data.
+
 ## Current status
 
 <!-- badges.test.start -->

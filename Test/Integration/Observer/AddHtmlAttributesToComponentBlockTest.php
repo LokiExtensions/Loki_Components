@@ -105,6 +105,45 @@ class AddHtmlAttributesToComponentBlockTest extends TestCase
     }
 
     #[AppIsolation(true)]
+    public function testMinimalDataIsOnlyUsedForAnOptedInPlaceholder(): void
+    {
+        $layout = ObjectManager::getInstance()->get(LayoutInterface::class);
+        $block = $layout->createBlock(Template::class, self::BLOCK_NAME, ['data' => [
+            'lazy_load' => true,
+            'lazy_load_minimal_data' => true,
+            'lazy_load_template' => 'Loki_Components::test/dummy.phtml',
+            'js_data' => ['value' => false, 'custom' => 'full'],
+        ]]);
+        $block->setTemplate('Loki_Components::test/dummy.phtml'); // @phpstan-ignore bitExpertMagento.setTemplateDisallowedForBlock
+
+        $placeholder = $this->getInitialData($block->toHtml());
+        $this->assertTrue($placeholder['lazyLoad']);
+        $this->assertSame(self::BLOCK_NAME, $placeholder['blockId']);
+        $this->assertArrayNotHasKey('value', $placeholder);
+        $this->assertArrayNotHasKey('custom', $placeholder);
+
+        $block->setData('lazy_load', false);
+        $eager = $this->getInitialData($block->toHtml());
+        $this->assertFalse($eager['lazyLoad']);
+        $this->assertSame('full', $eager['custom']);
+
+        $block->setData('lazy_load', true);
+        $block->unsetData('lazy_load_minimal_data');
+        $legacy = $this->getInitialData($block->toHtml());
+        $this->assertTrue($legacy['lazyLoad']);
+        $this->assertFalse($legacy['value']);
+
+        $headers = new Headers();
+        $headers->addHeader(GenericHeader::fromString('X-Alpine-Request: 1'));
+        ObjectManager::getInstance()->get(HttpRequest::class)->setHeaders($headers);
+        $block->setData('lazy_load_minimal_data', true);
+        $ajax = $this->getInitialData($block->toHtml());
+        $this->assertTrue($ajax['ajax']);
+        $this->assertFalse($ajax['lazyLoad']);
+        $this->assertFalse($ajax['value']);
+    }
+
+    #[AppIsolation(true)]
     public function testInitialDataIsFlaggedDuringAjaxRequests(): void
     {
         $headers = new Headers();

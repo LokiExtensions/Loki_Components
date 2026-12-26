@@ -3,6 +3,7 @@
 namespace Loki\Components\Test\Unit\Util\Component;
 
 use Loki\Components\Component\ComponentInterface;
+use Loki\Components\Component\ComponentViewModel;
 use Loki\Components\Component\ComponentViewModelInterface;
 use Loki\Components\Test\Unit\Mock\BlockMock;
 use Loki\Components\Util\Block\GetElementId;
@@ -46,6 +47,46 @@ class JsDataProviderTest extends TestCase
     {
         $component = $this->getComponent(['js_component_name' => 'FromBlock'], [], [], 'FromViewModel');
         $this->assertSame('FromBlock', $this->getJsDataProvider()->getComponentName($component));
+    }
+
+    public function testLazyPlaceholderSkipsFullComponentData(): void
+    {
+        $block = $this->getBlockMock(self::BLOCK_NAME, [
+            'targets' => ['foo.bar'],
+            'js_data' => ['skipQueue' => true, 'skipAjax' => false, 'value' => 'seed', 'custom' => 'full data only'],
+        ]);
+        $viewModel = $this->createMock(ComponentViewModel::class);
+        $viewModel->method('getTargets')->willReturn(['foo.bar', 'baz_qux']);
+        $viewModel->method('isLazyUpdate')->willReturn(true);
+        $viewModel->method('getLazyUpdateTimeout')->willReturn(100);
+        $viewModel->expects($this->never())->method('getJsData');
+        $viewModel->expects($this->never())->method('getValue');
+        $component = $this->createMock(ComponentInterface::class);
+        $component->method('getBlock')->willReturn($block);
+        $component->method('getViewModel')->willReturn($viewModel);
+        $component->expects($this->never())->method('getValidators');
+        $component->expects($this->never())->method('getFilters');
+
+        $this->assertSame([
+            'id' => 'LokiComponentsTestFoo',
+            'name' => 'LokiComponent',
+            'targets' => ['foo-bar', 'baz-qux'],
+            'blockId' => self::BLOCK_NAME,
+            'elementId' => 'loki-components-test-foo',
+            'lazyLoad' => true,
+            'lazyUpdate' => true,
+            'lazyUpdateTimeout' => 100,
+            'skipQueue' => true,
+            'skipAjax' => false,
+        ], $this->getJsDataProvider()->getLazyPlaceholderData($component));
+    }
+
+    public function testLazyPlaceholderKeepsFullDataForInterfaceOnlyViewModel(): void
+    {
+        $component = $this->getComponent([], [], ['value' => 0]);
+        $provider = $this->getJsDataProvider();
+
+        $this->assertSame($provider->getComponentData($component), $provider->getLazyPlaceholderData($component));
     }
 
     public function testGetComponentNameFromViewModel(): void

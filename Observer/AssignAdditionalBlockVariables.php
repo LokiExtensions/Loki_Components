@@ -19,6 +19,8 @@ use Loki\Components\Util\Block\TemplateRenderer;
 
 class AssignAdditionalBlockVariables implements ObserverInterface
 {
+    public const MINIMAL_LAZY_PLACEHOLDER_RENDER = '_loki_minimal_lazy_placeholder_render';
+
     public function __construct(
         private readonly ViewModelFactory $viewModelFactory,
         private readonly BlockRenderer $blockRenderer,
@@ -59,6 +61,7 @@ class AssignAdditionalBlockVariables implements ObserverInterface
 
     private function addComponent(Template $block, ComponentInterface $component): Template
     {
+        $block->unsetData(self::MINIMAL_LAZY_PLACEHOLDER_RENDER);
         $viewModel = $component->getViewModel();
         $template = (string)$viewModel->getTemplate();
         if (strlen($template) > 0) {
@@ -85,6 +88,7 @@ class AssignAdditionalBlockVariables implements ObserverInterface
             }
 
             $block->setTemplate($lazyLoadTemplate); // @phpstan-ignore bitExpertMagento.setTemplateDisallowedForBlock
+            $block->setData(self::MINIMAL_LAZY_PLACEHOLDER_RENDER, $block->getData('lazy_load_minimal_data') === true);
         }
 
         $block->assign('viewModel', $viewModel);

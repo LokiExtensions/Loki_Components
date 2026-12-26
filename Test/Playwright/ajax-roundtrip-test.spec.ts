@@ -71,6 +71,33 @@ for (const theme of THEMES) {
             expect(errors, 'Error messages').toEqual([]);
         });
 
+        test('loads minimal and value-seeded placeholders on their first post', async ({page}) => {
+            const targetBlock = 'loki-components.test.dummy2';
+            const firstPostFor = (blockName: string) => page.waitForRequest(request =>
+                isHtmlEndpointPost(request.url(), request.method())
+                && request.postDataJSON().updates.some((update: {blockName: string}) => update.blockName === blockName)
+            );
+            const minimalPost = firstPostFor(SOURCE_BLOCK);
+            const seededPost = firstPostFor(targetBlock);
+
+            await openTestPage(page, [...TEST_PAGE_HANDLES, 'loki_components_test_lazy_placeholders']);
+
+            const minimalBody = (await minimalPost).postDataJSON();
+            const seededBody = (await seededPost).postDataJSON();
+            expect(minimalBody.updates).toContainEqual({blockName: SOURCE_BLOCK, update: null});
+            expect(seededBody.updates).toContainEqual({blockName: targetBlock, update: false});
+            expect(minimalBody.targets).toContain('loki-components-test-dummy1');
+            expect(seededBody.targets).toContain(TARGET_ELEMENT);
+
+            for (const elementId of ['loki-components-test-dummy1', TARGET_ELEMENT]) {
+                const initialData = page.locator(`#${elementId} > data[x-ref="initialData"]`);
+                await expect.poll(async () => JSON.parse(await initialData.textContent() ?? '{}')).toMatchObject({
+                    ajax: true,
+                    lazyLoad: false,
+                });
+            }
+        });
+
         test('shows the first line of a server error as global message', async ({page}) => {
             await page.route('**' + HTML_ENDPOINT + '**', route => route.fulfill({
                 status: 500,

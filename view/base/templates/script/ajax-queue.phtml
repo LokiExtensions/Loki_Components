@@ -56,7 +56,10 @@ if ($interval < 10) {
 
     const LokiAjaxQueue = {
         requests: [],
+        exclusiveRequests: [],
         interval: <?= (int)$interval ?>,
+        batchDueAt: null,
+        flushTimer: null,
         loading: false,
         posting: false,
         activeElementId: false,
@@ -75,12 +78,21 @@ if ($interval < 10) {
 
             if (component.lazyUpdate) {
                 if (component.lazyUpdateTimeout > 0) {
-                    setTimeout(async () => {
+                    setTimeout(() => {
                         component.lazyUpdate = false;
+                        if (this.requests.some(request => request.component === component)) {
+                            this.batchDueAt ??= performance.now();
+                            this.drain();
+                        }
                     }, component.lazyUpdateTimeout);
-                } else {
-                    component.lazyUpdate = false;
+                    return;
                 }
+                component.lazyUpdate = false;
+            }
+
+            if (component.lazyUpdate === false) {
+                this.batchDueAt ??= performance.now() + this.interval;
+                this.drain();
             }
         },
         run() {
@@ -99,50 +111,74 @@ if ($interval < 10) {
                     this.inputTimestamps[e.target.id] = performance.now();
                 }
             }, true);
-
-            setInterval(async () => {
-                await this.postQueue();
-            }, this.interval);
         },
         setLoading(loading) {
             this.loading = loading;
             document.dispatchEvent(new CustomEvent('loki-components.ajax.loading', {detail: loading}));
         },
+        drain() {
+            if (this.posting) {
+                return;
+            }
+
+            // Exclusive requests bypass batching, but share the same posting slot.
+            const exclusive = this.exclusiveRequests.shift();
+            if (exclusive) {
+                clearTimeout(this.flushTimer);
+                this.flushTimer = null;
+                this.send(exclusive.requests, false).then(exclusive.resolve, exclusive.reject);
+                return;
+            }
+
+            if (this.batchDueAt === null || this.flushTimer !== null) {
+                return;
+            }
+
+            const remaining = this.batchDueAt - performance.now();
+            if (remaining <= 0) {
+                this.postQueue();
+                return;
+            }
+
+            this.flushTimer = setTimeout(() => {
+                this.flushTimer = null;
+                this.drain();
+            }, Math.ceil(remaining));
+        },
         async postQueue() {
-            if (this.requests.length === 0 || this.posting) {
+            if (this.posting) {
+                return;
+            }
+
+            clearTimeout(this.flushTimer);
+            this.flushTimer = null;
+            this.batchDueAt = null;
+            if (!this.requests.some(request => request.component.lazyUpdate === false)) {
                 return;
             }
 
             const requests = this.requests;
-            const hasNonLazyUpdate = requests.some(request => request.component.lazyUpdate === false);
-            if (false === hasNonLazyUpdate) {
-                return;
-            }
-
-            requests.forEach(request => {
-                request.component.beforePost();
-            });
-
             this.requests = [];
-
-            // Only one request at a time, so responses are applied in order on top of a consistent server state
-            this.posting = true;
-            try {
-                await this.post(requests);
-            } finally {
-                this.posting = false;
-            }
+            await this.send(requests, true);
         },
-        async postExclusive(requests) {
-            while (this.posting) {
-                await new Promise(resolve => setTimeout(resolve, this.interval));
-            }
-
+        postExclusive(requests) {
+            return new Promise((resolve, reject) => {
+                this.exclusiveRequests.push({requests, resolve, reject});
+                this.drain();
+            });
+        },
+        async send(requests, prepare) {
+            // Hold the slot through hooks, response application and completion events.
             this.posting = true;
             try {
+                if (prepare) {
+                    requests.forEach(request => request.component.beforePost());
+                }
+
                 await this.post(requests);
             } finally {
                 this.posting = false;
+                this.drain();
             }
         },
         async post(incomingRequests) {

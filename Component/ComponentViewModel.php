@@ -230,16 +230,16 @@ class ComponentViewModel implements ComponentViewModelInterface
     public function getJsData(): array
     {
         $jsDataFromBlock = (array)$this->getBlock()->getJsData();
-        $jsProperties = $this->getComponent()->getJsPropertyResolver()->getJsProperties($this);
+        $resolved = $this->getComponent()->getJsPropertyResolver()->getJsPropertiesWithValue($this);
 
         return [
             ...(array)$jsDataFromBlock,
-            ...$jsProperties,
+            ...$resolved['properties'],
             'lazyLoad' => $this->isLazyLoad(),
             'lazyUpdate' => $this->isLazyUpdate(),
             'lazyUpdateTimeout' => $this->getLazyUpdateTimeout(),
             'skipQueue' => $this->isSkipQueue(),
-            'value' => $this->getValue(),
+            'value' => array_key_exists('value', $resolved) ? $resolved['value'] : $this->getValue(),
             'messages' => $this->getMessages(),
             'messageArea' => $this->getMessageArea(),
             'valid' => $this->isValid(),

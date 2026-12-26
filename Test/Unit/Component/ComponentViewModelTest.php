@@ -2,6 +2,7 @@
 
 namespace Loki\Components\Test\Unit\Component;
 
+use Loki\Components\Attribute\JsProperty;
 use Loki\Components\Component\ComponentInterface;
 use Loki\Components\Component\ComponentRepositoryInterface;
 use Loki\Components\Component\ComponentViewModel;
@@ -190,6 +191,101 @@ class ComponentViewModelTest extends TestCase
         $this->assertSame('local', $jsData['messageArea']);
         $this->assertTrue($jsData['valid']);
         $this->assertFalse($jsData['skipValidation']);
+    }
+
+    public function testGetJsDataReadsAndFiltersOncePerCall(): void
+    {
+        $rawValue = ' first ';
+        $reads = 0;
+        $repository = $this->createMock(ComponentRepositoryInterface::class);
+        $repository->method('getValue')->willReturnCallback(static function () use (&$reads, &$rawValue): string {
+            ++$reads;
+            return $rawValue;
+        });
+
+        $validated = false;
+        $component = $this->getComponent();
+        $component->method('hasRepository')->willReturn(true);
+        $component->method('getRepository')->willReturn($repository);
+        $component->method('isValidated')->willReturnCallback(static function () use (&$validated): bool {
+            return $validated;
+        });
+
+        $filter = $this->createMock(Filter::class);
+        $filter->expects($this->exactly(2))->method('filter')
+            ->willReturnCallback(static fn (ComponentInterface $component, string $value): string => trim($value));
+
+        $validator = $this->createMock(Validator::class);
+        $validator->expects($this->once())->method('validate')->with($component, 'first')
+            ->willReturnCallback(static function () use ($component, &$validated): bool {
+                $validated = true;
+                $component->getLocalMessageRegistry()->addError('Invalid value');
+                return false;
+            });
+
+        $viewModel = $this->getViewModel(['js_data' => ['value' => 'block']], false, $component);
+        $viewModel->setFilter($filter);
+        $viewModel->setValidator($validator);
+
+        $data = $viewModel->getJsData();
+        $this->assertSame(1, $reads);
+        $this->assertSame('first', $data['value']);
+        $this->assertCount(1, $data['messages']);
+        $this->assertFalse($data['valid']);
+
+        $rawValue = ' second ';
+        $this->assertSame('second', $viewModel->getJsData()['value']);
+        $this->assertSame(2, $reads);
+    }
+
+    public function testGetJsDataReusesNullFromAnOverriddenGetterWithAnAlias(): void
+    {
+        $viewModel = new class extends ComponentViewModel {
+            public int $calls = 0;
+
+            #[JsProperty(name: 'valueAlias')]
+            public function getValue(): mixed
+            {
+                ++$this->calls;
+                return null;
+            }
+        };
+        $viewModel->setComponent($this->getComponent());
+        $viewModel->setBlock($this->getBlockMock(self::NAME, ['js_data' => ['value' => 'block']]));
+
+        $data = $viewModel->getJsData();
+        $this->assertArrayHasKey('value', $data);
+        $this->assertNull($data['value']);
+        $this->assertArrayHasKey('valueAlias', $data);
+        $this->assertNull($data['valueAlias']);
+        $this->assertSame(1, $viewModel->calls);
+    }
+
+    public function testGetJsDataKeepsExplicitValueWhenAnotherMethodClaimsTheProperty(): void
+    {
+        $viewModel = new class extends ComponentViewModel {
+            public int $calls = 0;
+            public int $conflictingCalls = 0;
+
+            public function getValue(): mixed
+            {
+                ++$this->calls;
+                return 'explicit';
+            }
+
+            #[JsProperty(name: 'value')]
+            public function getConflictingValue(): string
+            {
+                ++$this->conflictingCalls;
+                return 'annotated';
+            }
+        };
+        $viewModel->setComponent($this->getComponent());
+        $viewModel->setBlock($this->getBlockMock(self::NAME, ['js_data' => ['value' => 'block']]));
+
+        $this->assertSame('explicit', $viewModel->getJsData()['value']);
+        $this->assertSame(1, $viewModel->calls);
+        $this->assertSame(1, $viewModel->conflictingCalls);
     }
 
     public function testGetTargetsAreTakenFromComponent(): void

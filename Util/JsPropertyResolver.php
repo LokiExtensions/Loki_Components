@@ -14,12 +14,37 @@ class JsPropertyResolver
 
     public function getJsProperties(ComponentViewModelInterface $componentViewModel): array
     {
-        $jsProperties = [];
+        return $this->resolve($componentViewModel, false)['properties'];
+    }
+
+    /**
+     * Include the result of getValue() if it was invoked for any JS property.
+     *
+     * @return array{properties: array, value?: mixed}
+     */
+    public function getJsPropertiesWithValue(ComponentViewModelInterface $componentViewModel): array
+    {
+        return $this->resolve($componentViewModel, true);
+    }
+
+    /** @return array{properties: array, value?: mixed} */
+    private function resolve(ComponentViewModelInterface $componentViewModel, bool $captureValue): array
+    {
+        $result = ['properties' => []];
         foreach ($this->getJsPropertyMethods($componentViewModel::class) as $jsPropertyName => $method) {
-            $jsProperties[$jsPropertyName] = $method->invoke($componentViewModel);
+            if ($captureValue && strcasecmp($method->getName(), 'getValue') === 0) {
+                if (!array_key_exists('value', $result)) {
+                    $result['value'] = $method->invoke($componentViewModel);
+                }
+
+                $result['properties'][$jsPropertyName] = $result['value'];
+                continue;
+            }
+
+            $result['properties'][$jsPropertyName] = $method->invoke($componentViewModel);
         }
 
-        return $jsProperties;
+        return $result;
     }
 
     private function getJsPropertyMethods(string $className): array

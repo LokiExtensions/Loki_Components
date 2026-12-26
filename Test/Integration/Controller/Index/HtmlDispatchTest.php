@@ -28,6 +28,21 @@ class HtmlDispatchTest extends LokiComponentsTestCase
     }
 
     #[AppIsolation(true)]
+    public function testMultipartRequestRendersTargets(): void
+    {
+        $this->setAsAjaxRequest();
+        $request = $this->getHttpRequest();
+        $request->setMethod('POST');
+        $request->getHeaders()->addHeaderLine('Content-Type', 'multipart/form-data; boundary=----loki');
+        $request->setPostValue('payload', json_encode($this->buildSignedBody(), JSON_THROW_ON_ERROR));
+
+        $this->dispatch('loki_components/index/html');
+
+        $this->assertSame(200, $this->getHttpResponse()->getHttpResponseCode() ?? 200);
+        $this->assertElementIdExistsOnPage('loki-components-test-dummy1');
+    }
+
+    #[AppIsolation(true)]
     public function testRequestWithInvalidFormKeyIsRejected(): void
     {
         $this->getHttpRequest()->setPostValue('form_key', 'invalid-form-key');

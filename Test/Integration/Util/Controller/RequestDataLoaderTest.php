@@ -3,6 +3,7 @@
 namespace Loki\Components\Test\Integration\Util\Controller;
 
 use Laminas\Http\Headers;
+use Laminas\Stdlib\Parameters;
 use Loki\Components\Util\Controller\RequestDataLoader;
 use Loki\Components\Util\Security\AjaxSignature;
 use Magento\Framework\App\ObjectManager;
@@ -130,22 +131,22 @@ class RequestDataLoaderTest extends TestCase
         $requestDataLoader->load();
     }
 
-    public function testLoadWithInvalidMultipartPayload()
+    public function testLoadAndMergeWithInvalidMultipartPayload()
     {
         $requestDataLoader = $this->getMultipartRequestDataLoader(['payload' => '"just a string"']);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Not a valid request');
-        $requestDataLoader->load();
+        $requestDataLoader->loadAndMergeRequestParams();
     }
 
-    public function testLoadWithEmptyMultipartRequest()
+    public function testLoadAndMergeWithEmptyMultipartRequest()
     {
         $requestDataLoader = $this->getMultipartRequestDataLoader([]);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('The request exceeds the maximum upload size of the server');
-        $requestDataLoader->load();
+        $requestDataLoader->loadAndMergeRequestParams();
     }
 
     public function testPayloadIsIgnoredWithoutMultipartContentType()
@@ -268,6 +269,102 @@ class RequestDataLoaderTest extends TestCase
         $requestDataLoader->mergeRequestParams();
 
         $this->assertSame('/foo/bar', $httpRequest->getParam('currentUri'));
+    }
+
+    #[DataProvider('getPayloadTransports')]
+    public function testLoadsAndMergesValidatedPayloadOnce(bool $multipart): void
+    {
+        $data = $this->getSignedRequestData([
+            'request_uri' => '/foo/bar?id=42',
+            'route_name' => 'cms',
+            'params' => ['id' => '42', 'currentUri' => '/ignored'],
+        ]);
+        $data['targets'] = ['foo.bar!', ['ignored']];
+        $request = $this->getHttpRequest();
+        $payload = $this->setPayload($request, $data, $multipart);
+        $files = $multipart ? ['attachment' => ['name' => 'example.txt', 'error' => UPLOAD_ERR_OK]] : [];
+        $request->setFiles(new Parameters($files));
+        $request->setQueryValue(['id' => 'live', 'extra_query' => 'ignored', 'isAjax' => '1']);
+        $request->setPostValue('extra_post', 'ignored');
+        $request->setPostValue('form_key', 'test-form-key');
+
+        $signature = $this->getAjaxSignature();
+        $verifier = $this->createMock(AjaxSignature::class);
+        $verifier->expects($this->once())->method('verify')->willReturnCallback($signature->verify(...));
+        $loader = new RequestDataLoader($request, new Ajax($request), $verifier);
+
+        $loaded = $loader->loadAndMergeRequestParams();
+
+        $data['targets'] = ['foo.bar'];
+        $this->assertSame($data, $loaded);
+        $this->assertSame('cms', $request->getRouteName());
+        $this->assertSame('/foo/bar?id=42', $request->getRequestUri());
+        $this->assertSame('/foo/bar?id=42', $request->getParam('currentUri'));
+        $this->assertSame('42', $request->getParam('id'));
+        $this->assertSame('1', $request->getParam('isAjax'));
+        $this->assertSame('test-form-key', $request->getParam('form_key'));
+        $this->assertNull($request->getParam('extra_query'));
+        $this->assertSame($multipart ? ['payload' => $payload] : [], $request->getPostValue());
+        $this->assertSame($files, $request->getFiles()->toArray());
+    }
+
+    #[DataProvider('getPayloadTransports')]
+    public function testLoadAndMergeRejectsTamperedPayloadBeforeMutatingRequest(bool $multipart): void
+    {
+        $data = $this->getSignedRequestData(['request_uri' => '/original']);
+        $data['request']['request_uri'] = '/changed';
+        $request = $this->getHttpRequest();
+        $this->setPayload($request, $data, $multipart);
+        $request->setRequestUri('/loki_components/index/html');
+        $request->setQueryValue('keep', 'untouched');
+        $loader = new RequestDataLoader($request, new Ajax($request), $this->getAjaxSignature());
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Payload was tampered with');
+        try {
+            $loader->loadAndMergeRequestParams();
+        } finally {
+            $this->assertSame('/loki_components/index/html', $request->getRequestUri());
+            $this->assertSame('untouched', $request->getQueryValue('keep'));
+        }
+    }
+
+    public function testLoadAndMergeWithoutRequestDataLeavesRequestUntouched(): void
+    {
+        $data = $this->getSignedRequestData([]);
+        $request = $this->getHttpRequest();
+        $this->setPayload($request, $data, false);
+        $request->setRequestUri('/loki_components/index/html');
+        $request->setQueryValue('keep', 'untouched');
+        $loader = new RequestDataLoader($request, new Ajax($request), $this->getAjaxSignature());
+
+        $this->assertSame($data, $loader->loadAndMergeRequestParams());
+        $this->assertSame('/loki_components/index/html', $request->getRequestUri());
+        $this->assertSame('untouched', $request->getQueryValue('keep'));
+        $this->assertNull($request->getParam('currentUri'));
+    }
+
+    public static function getPayloadTransports(): array
+    {
+        return ['JSON' => [false], 'multipart' => [true]];
+    }
+
+    private function setPayload(HttpRequest $request, array $data, bool $multipart): string
+    {
+        $headers = new Headers();
+        $headers->addHeaders($this->getValidHeaders());
+        $payload = json_encode($data, JSON_THROW_ON_ERROR);
+        if ($multipart) {
+            $headers->addHeaderLine('Content-Type', 'multipart/form-data; boundary=----loki');
+            $request->setContent('');
+            $request->setPostValue('payload', $payload);
+        } else {
+            $headers->addHeaderLine('Content-Type', 'application/json');
+            $request->setContent($payload);
+        }
+        $request->setHeaders($headers);
+
+        return $payload;
     }
 
     public function testLoadWithTooManyUpdates()

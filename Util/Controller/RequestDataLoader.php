@@ -86,9 +86,14 @@ class RequestDataLoader
 
     public function mergeRequestParams(): void
     {
+        $this->loadAndMergeRequestParams();
+    }
+
+    public function loadAndMergeRequestParams(): array
+    {
         $data = $this->load();
         if (empty($data['request'])) {
-            return;
+            return $data;
         }
 
         $requestData = new DataObject((array)$data['request']);
@@ -107,6 +112,8 @@ class RequestDataLoader
 
         $this->restrictToSignedParams($request, (array)$requestData->getParams());
         $request->setParam('currentUri', $requestUri);
+
+        return $data;
     }
 
     /**

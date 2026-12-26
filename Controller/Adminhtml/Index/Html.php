@@ -75,8 +75,7 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
     public function execute(): ResultInterface|ResponseInterface
     {
         try {
-            $data = $this->requestDataLoader->load();
-            $this->requestDataLoader->mergeRequestParams();
+            $data = $this->requestDataLoader->loadAndMergeRequestParams();
         } catch (RuntimeException $exception) {
             return $this->getInvalidRequestResult($exception->getMessage());
         }

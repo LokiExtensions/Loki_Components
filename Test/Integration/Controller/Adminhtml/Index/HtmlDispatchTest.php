@@ -43,6 +43,19 @@ class HtmlDispatchTest extends AbstractBackendController
         $this->assertStringContainsString(self::TARGET_MARKER, (string)$this->getHttpResponse()->getBody());
     }
 
+    public function testRendersTargetsForAdminMultipartRequest(): void
+    {
+        /** @var HttpRequest $request */
+        $request = $this->getRequest();
+        $request->getHeaders()->addHeaderLine('Content-Type', 'multipart/form-data; boundary=----loki');
+        $request->setPostValue('payload', $request->getContent());
+        $request->setContent('');
+
+        $this->dispatch($this->uri);
+
+        $this->assertStringContainsString(self::TARGET_MARKER, (string)$this->getHttpResponse()->getBody());
+    }
+
     public function testDoesNotRenderTargetsWithoutAdminLogin(): void
     {
         $this->_auth->logout();

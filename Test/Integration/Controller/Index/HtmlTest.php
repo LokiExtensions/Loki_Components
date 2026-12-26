@@ -19,6 +19,7 @@ use Magento\Framework\App\State as AppState;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Data\Form\FormKey;
+use Magento\Framework\DataObject;
 use Magento\Framework\Message\ManagerInterface as MessageManager;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\AppIsolation;
@@ -116,7 +117,10 @@ class HtmlTest extends TestCase
         $layoutLoaderMock = $this->createMock(LayoutLoader::class);
         $layoutLoaderMock->method('load')->willReturnCallback(static function (...$arguments) use ($layoutLoader) {
             $layout = $layoutLoader->load(...$arguments);
-            $layout->getBlock(self::DUMMY1)->setData('require_customer_login', true);
+            $block = $layout->getBlock(self::DUMMY1);
+            if ($block instanceof DataObject) {
+                $block->setData('require_customer_login', true);
+            }
 
             return $layout;
         });

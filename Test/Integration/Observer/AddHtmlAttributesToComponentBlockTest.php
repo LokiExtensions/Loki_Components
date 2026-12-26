@@ -114,6 +114,7 @@ class AddHtmlAttributesToComponentBlockTest extends TestCase
             'lazy_load_template' => 'Loki_Components::test/dummy.phtml',
             'js_data' => ['value' => false, 'custom' => 'full'],
         ]]);
+        $this->assertInstanceOf(Template::class, $block);
         $block->setTemplate('Loki_Components::test/dummy.phtml'); // @phpstan-ignore bitExpertMagento.setTemplateDisallowedForBlock
 
         $placeholder = $this->getInitialData($block->toHtml());

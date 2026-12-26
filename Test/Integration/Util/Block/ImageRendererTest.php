@@ -42,6 +42,24 @@ class ImageRendererTest extends TestCase
         $this->assertStringStartsWith('<svg', $svg);
     }
 
+    public function testRepeatedIconRendersUseEachBlocksSizeAndAttributes(): void
+    {
+        $renderer = $this->getImageRenderer();
+        $first = $renderer->icon(
+            $this->getBlock(['icons' => ['xmark' => ['size' => 32]]]),
+            'xmark',
+            ['class' => 'first']
+        );
+        $second = $renderer->icon($this->getBlock(), 'xmark');
+
+        $this->assertStringContainsString('width="32"', $first);
+        $this->assertStringContainsString('height="32"', $first);
+        $this->assertStringContainsString('class="first"', $first);
+        $this->assertStringContainsString('width="20"', $second);
+        $this->assertStringContainsString('height="20"', $second);
+        $this->assertStringNotContainsString('class="first"', $second);
+    }
+
     public function testGetByUrl(): void
     {
         $this->assertSame(

@@ -25,6 +25,9 @@ class ImageRenderer implements ArgumentInterface
 
     private ?AbstractBlock $block = null;
 
+    /** @var array<string, SimpleXMLElement> */
+    private array $sanitizedSvgs = [];
+
     public function __construct(
         Filesystem $filesystem,
         private readonly AssetRepository $assetRepository,
@@ -139,9 +142,9 @@ class ImageRenderer implements ArgumentInterface
         );
 
         try {
-            $svgContents = $this->fileDriver->readFile($iconPath);
+            $svgElement = $this->sanitizedSvgs[$iconPath] ??= $this->loadSanitizedSvg($iconPath);
 
-            return $this->parseSvgAttributes($svgContents, $attributes);
+            return $this->renderSvg(clone $svgElement, $attributes);
         } catch (Exception $e) {
             return $this->getOutputError($e->getMessage());
         }
@@ -199,11 +202,9 @@ class ImageRenderer implements ArgumentInterface
         return (bool)preg_match('/^[a-zA-Z_:@][a-zA-Z0-9_:@.\-]*$/', $attributeName);
     }
 
-    private function parseSvgAttributes(
-        string $svgContents,
-        array $attributes = []
-    ): string {
-        $svgElement = new SimpleXMLElement($svgContents, LIBXML_NONET);
+    private function loadSanitizedSvg(string $iconPath): SimpleXMLElement
+    {
+        $svgElement = new SimpleXMLElement($this->fileDriver->readFile($iconPath), LIBXML_NONET);
         $svgElement->registerXPathNamespace(
             'svg', 'http://www.w3.org/2000/svg'
         );
@@ -212,6 +213,11 @@ class ImageRenderer implements ArgumentInterface
         );
         $this->sanitizeSvg($svgElement);
 
+        return $svgElement;
+    }
+
+    private function renderSvg(SimpleXMLElement $svgElement, array $attributes): string
+    {
         foreach ($attributes as $attributeName => $attributeValue) {
             if (is_array($attributeValue)) {
                 continue;

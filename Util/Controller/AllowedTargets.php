@@ -39,20 +39,20 @@ class AllowedTargets
      */
     private function getAllowedTargets(array $updates): array
     {
-        $targetNames = $this->defaultTargets->getTargets();
+        $targetGroups = [$this->defaultTargets->getTargets()];
         foreach ($updates as $update) {
             $component = $update->getComponent();
             $block = $update->getBlock();
 
-            $targetNames[] = $component->getName();
-            $targetNames[] = $block->getNameInLayout();
-            $targetNames = array_merge(
-                $targetNames,
-                $component->getTargets(),
-                (array)$block->getTargets(),
-                (array)$component->getViewModel()?->getTargets()
-            );
+            $targetGroups[] = [$component->getName(), $block->getNameInLayout()];
+            $targetGroups[] = $component->getTargets();
+            $targetGroups[] = (array)$block->getTargets();
+            $targetGroups[] = (array)$component->getViewModel()?->getTargets();
         }
+
+        // Later declarations with the same string key replace the earlier value before alias resolution.
+        $targetNames = array_merge(...$targetGroups);
+        unset($targetGroups);
 
         $allowedTargets = [];
         foreach ($targetNames as $targetName) {

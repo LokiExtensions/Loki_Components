@@ -68,6 +68,49 @@ class AllowedTargetsTest extends TestCase
         );
     }
 
+    public function testPreservesFirstAliasAndExactNamePrecedenceAcrossUpdates(): void
+    {
+        $allowedTargets = new AllowedTargets(new IdConvertor(), new DefaultTargets(['sales.total', 'cart.total']));
+        $updates = [
+            $this->createUpdateWithTargets(['sales_total', 'order.total', 'cart_total']),
+            $this->createUpdateWithTargets(['order_total', 'cart-total']),
+        ];
+
+        $this->assertSame(
+            ['order.total', 'sales.total', 'cart-total', 'order_total', 'cart.total'],
+            $allowedTargets->filter([
+                'order-total', 'sales-total', 'cart-total', 'order_total', 'cart.total', 'order.total', 'undeclared',
+            ], $updates)
+        );
+    }
+
+    public function testReplacesStringKeyedDeclarationsBeforeFilteringOrAssigningAliases(): void
+    {
+        $allowedTargets = new AllowedTargets(new IdConvertor(), new DefaultTargets([
+            'replace' => 'previous.total',
+            'remove' => 'unused.total',
+            'current_total',
+        ]));
+        $updates = [$this->createUpdateWithTargets(['replace' => 'current.total', 'remove' => false])];
+
+        $this->assertSame(
+            ['current.total', 'current_total'],
+            $allowedTargets->filter([
+                'previous.total', 'previous-total', 'unused.total', 'unused-total', 'current-total', 'current_total',
+            ], $updates)
+        );
+    }
+
+    private function createUpdateWithTargets(array $targets): ComponentUpdate
+    {
+        $component = $this->createMock(Component::class);
+        $component->method('getViewModel')->willReturn($this->createMock(ComponentViewModelInterface::class));
+        $component->method('getTargets')->willReturn($targets);
+        $block = $this->createMock(Template::class);
+
+        return new ComponentUpdate($block, $component);
+    }
+
     private function getAllowedTargets(): AllowedTargets
     {
         return new AllowedTargets(new IdConvertor(), new DefaultTargets(['loki.script.message-transfer']));

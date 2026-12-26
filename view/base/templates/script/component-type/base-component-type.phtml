@@ -62,7 +62,7 @@ $serverFormKey = $componentUtil->isPublicPage($block) ? '' : $componentUtil->get
             this.loadInitMethods();
         },
         initComponentRegistration() {
-            Alpine.store('LokiComponents').add(this);
+            Alpine.store('LokiComponents').add(this, this.$root);
         },
         initLazyLoading() {
             if (this.lazyLoad) {

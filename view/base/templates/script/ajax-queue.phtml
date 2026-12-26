@@ -444,20 +444,18 @@ if ($interval < 10) {
                     return;
                 }
 
-                const targetComponent = Alpine.store('LokiComponents').getComponentByElementId(target);
-                if (targetComponent) {
-                    targetComponent.destroy();
-                }
-
                 Alpine.mutateDom(() => {
                     Alpine.destroyTree(targetElement);
                     LokiHtmlReplacer.replace(targetElement, newTargetElement);
-                    Alpine.initTree(targetElement);
+                    // A tag-changing replacement initializes the new root itself.
+                    if (targetElement.isConnected) {
+                        Alpine.initTree(targetElement);
+                    }
                 });
             });
 
-            // Components that are no longer rendered would otherwise keep counting in validations
-            Alpine.store('LokiComponents').removeInvisibleComponents();
+            // Drop old registrations before restoring values can trigger validation.
+            Alpine.store('LokiComponents').removeAffectedComponents();
 
             this.restoreBlurredValues(blurredValues);
 

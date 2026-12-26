@@ -10,8 +10,68 @@ use Magento\Framework\View\Element\Template;
 ?>
 <script>
     document.addEventListener('alpine:init', () => {
+        const byElementId = Alpine.reactive(new Map());
+        const byBlockId = Alpine.reactive(new Map());
+        const indexes = [['elementId', byElementId], ['blockId', byBlockId]];
+        const registrations = new Map();
+        const untracked = new Set();
+        const destroyed = new Set();
+        const dataAttribute = Alpine.prefixed('data');
+        let nextOrder = 0;
+
+        function unindex(registration) {
+            for (const [field, index] of indexes) {
+                const key = registration[field];
+                const bucket = index.get(key);
+                bucket.delete(registration.id);
+                if (!bucket.size) {
+                    index.delete(key);
+                }
+            }
+            untracked.delete(registration);
+        }
+
+        function remove(store, registration) {
+            if (registrations.get(registration.id) === registration) {
+                unindex(registration);
+                registrations.delete(registration.id);
+                delete store.components[registration.id];
+            }
+        }
+
+        function removeDestroyed(store) {
+            for (const registration of destroyed) {
+                remove(store, registration);
+            }
+            destroyed.clear();
+        }
+
+        function removeInvisible(store, candidates) {
+            removeDestroyed(store);
+            for (const registration of candidates) {
+                const component = store.components[registration.id];
+                if (component?.elementId && !store.exists(component)) {
+                    remove(store, registration);
+                }
+            }
+        }
+
+        function firstMatch(components, bucket) {
+            let firstId;
+            let firstOrder = Infinity;
+            if (bucket) {
+                for (const [id, order] of bucket) {
+                    if (order < firstOrder) {
+                        firstId = id;
+                        firstOrder = order;
+                    }
+                }
+            }
+            return firstId === undefined ? undefined : components[firstId];
+        }
+
         Alpine.store('LokiComponents', {
-            components: {},
+            components: Object.create(null),
             getComponentIds() {
                 return Object.keys(this.components);
             },
@@ -21,45 +81,76 @@ use Magento\Framework\View\Element\Template;
             getComponentArray() {
                 return Object.values(this.components);
             },
-            add(component) {
+            add(component, root) {
                 if (!component.id) {
                     component.id = 'unknown';
                 }
 
-                this.components[component.id] = component;
+                const id = String(component.id);
+                const previous = registrations.get(id);
+                if (previous) {
+                    unindex(previous);
+                }
+
+                // Object.keys lists array-index keys first, then other keys in insertion order.
+                const indexKey = id >>> 0;
+                const order = indexKey < 0xffffffff && String(indexKey) === id
+                    ? indexKey
+                    : previous?.order ?? 0xffffffff + nextOrder++;
+                const registration = {id, order, elementId: component.elementId, blockId: component.blockId};
+                registrations.set(id, registration);
+                for (const [field, index] of indexes) {
+                    const key = registration[field];
+                    if (!index.has(key)) {
+                        index.set(key, new Map());
+                    }
+                    index.get(key).set(id, order);
+                }
+                this.components[id] = component;
+
+                if (registration.elementId) {
+                    if (root?.hasAttribute(dataAttribute) && Alpine.onAttributeRemoved) {
+                        Alpine.onAttributeRemoved(root, dataAttribute, () => {
+                            // A replacement may register a new instance under the same ID in this turn.
+                            if (!destroyed.size) {
+                                queueMicrotask(() => removeDestroyed(this));
+                            }
+                            destroyed.add(registration);
+                        });
+                    } else {
+                        untracked.add(registration);
+                    }
+                }
+
                 document.dispatchEvent(new CustomEvent(
                     'loki-components.component-register',
                     {detail: {component}}
                 ));
             },
             get(componentId) {
-                if (this.components[componentId]) {
-                    return this.components[componentId];
+                const component = this.components[componentId];
+                if (component && Object.hasOwn(this.components, componentId)) {
+                    return component;
                 }
 
                 throw new Error('No such a component: ' + componentId);
             },
             getComponentByElementId(elementId) {
-                return this.getComponentArray().find((component) => {
-                    return component.elementId === elementId;
-                });
+                return firstMatch(this.components, byElementId.get(elementId));
             },
             getComponentByBlockId(blockId) {
-                return this.getComponentArray().find((component) => {
-                    return component.blockId === blockId;
-                });
+                return firstMatch(this.components, byBlockId.get(blockId));
             },
             exists(component) {
                 const element = document.getElementById(component.elementId);
 
-                return !!element && element.hasAttribute('x-data');
+                return !!element && element.hasAttribute(dataAttribute);
             },
             removeInvisibleComponents() {
-                this.getComponentArray().forEach((component) => {
-                    if (component.elementId && !this.exists(component)) {
-                        delete this.components[component.id];
-                    }
-                });
+                removeInvisible(this, registrations.values());
+            },
+            removeAffectedComponents() {
+                removeInvisible(this, untracked);
             }
         })
     });

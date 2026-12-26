@@ -171,14 +171,18 @@ class Html implements HttpPostActionInterface, CsrfAwareActionInterface
      */
     private function sortUpdates(array $updates): array
     {
-        usort($updates, function (ComponentUpdate $a, ComponentUpdate $b) {
-            $componentA = $a->getComponent();
-            $componentB = $b->getComponent();
+        if (count($updates) < 2) {
+            return array_values($updates);
+        }
 
-            return $componentA->getRepository()?->getPriority() <=> $componentB->getRepository()?->getPriority();
-        });
+        $priorities = [];
+        foreach ($updates as $key => $update) {
+            $priorities[$key] = $update->getComponent()->getRepository()?->getPriority();
+        }
 
-        return $updates;
+        uasort($priorities, static fn (?int $a, ?int $b): int => $a <=> $b);
+
+        return array_map(static fn (int|string $key): ComponentUpdate => $updates[$key], array_keys($priorities));
     }
 
     private function getBlock(LayoutInterface $layout, string $blockName): AbstractBlock

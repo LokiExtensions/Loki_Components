@@ -11,6 +11,7 @@ use Loki\Components\Test\Integration\Dummy\DummyRepositoryStorage;
 use Loki\Components\Test\Integration\Traits\RegisterTestComponents;
 use Loki\Components\Util\Controller\LayoutLoader;
 use Loki\Components\Util\Security\AjaxSignature;
+use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
@@ -104,18 +105,48 @@ class HtmlTest extends TestCase
     }
 
     #[AppIsolation(true)]
+    public function testDoesNotRenderTargetsOfUpdatesThatRequireCustomerLogin(): void
+    {
+        $this->prepareRequest([self::DUMMY1, self::DUMMY2], [
+            ['blockName' => self::DUMMY1, 'update' => 'guest'],
+            ['blockName' => self::DUMMY2, 'update' => 'allowed'],
+        ]);
+        $objectManager = ObjectManager::getInstance();
+        $layoutLoader = $objectManager->get(LayoutLoader::class);
+        $layoutLoaderMock = $this->createMock(LayoutLoader::class);
+        $layoutLoaderMock->method('load')->willReturnCallback(static function (...$arguments) use ($layoutLoader) {
+            $layout = $layoutLoader->load(...$arguments);
+            $layout->getBlock(self::DUMMY1)->setData('require_customer_login', true);
+
+            return $layout;
+        });
+        $customerSession = $this->createMock(CustomerSession::class);
+        $customerSession->method('isLoggedIn')->willReturn(false);
+        $controller = $objectManager->create(Html::class, [
+            'layoutLoader' => $layoutLoaderMock,
+            'customerSession' => $customerSession,
+        ]);
+
+        $body = (string)$this->renderResult($controller->execute())->getBody();
+        $this->assertStringNotContainsString('>'.self::DUMMY1.'</div>', $body);
+        $this->assertStringContainsString('>'.self::DUMMY2.'</div>', $body);
+        $this->assertFalse($this->getStorage()->hasValue(self::DUMMY1));
+    }
+
+    #[AppIsolation(true)]
     public function testSavesFilteredValuesInOrderOfRepositoryPriority(): void
     {
         $this->getStorage()->setPriority(self::DUMMY1, 10);
         $this->getStorage()->setPriority(self::DUMMY2, -5);
 
         $this->prepareRequest([], [
+            ['blockName' => self::DUMMY1, 'update' => 'earlier'],
             ['blockName' => self::DUMMY1, 'update' => ' first '],
             ['blockName' => self::DUMMY2, 'update' => 'second'],
         ]);
         $this->executeController();
 
-        $this->assertSame([self::DUMMY2, self::DUMMY1], $this->getStorage()->getSaveOrder());
+        $this->assertSame([self::DUMMY2, self::DUMMY1, self::DUMMY1], $this->getStorage()->getSaveOrder());
         $this->assertSame('FIRST', $this->getStorage()->getValue(self::DUMMY1));
         $this->assertSame('second', $this->getStorage()->getValue(self::DUMMY2));
     }

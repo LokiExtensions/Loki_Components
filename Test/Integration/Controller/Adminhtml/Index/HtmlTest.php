@@ -10,6 +10,7 @@ use Loki\Components\Exception\RedirectException;
 use Loki\Components\Test\Integration\Dummy\DummyRepository;
 use Loki\Components\Test\Integration\Dummy\DummyRepositoryStorage;
 use Loki\Components\Test\Integration\Traits\RegisterTestComponents;
+use Loki\Components\Util\Controller\ComponentUpdate;
 use Loki\Components\Util\Controller\RepositoryDispatcher;
 use Loki\Components\Util\Security\AjaxSignature;
 use Loki\Components\ViewModel\Messages;
@@ -268,13 +269,23 @@ class HtmlTest extends TestCase
     #[AppIsolation(true)]
     public function testDispatchesPostDispatchEvent(): void
     {
-        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
+        $this->prepareRequest([
+            ['blockName' => self::BLOCK_NAME, 'update' => 'first'],
+            ['blockName' => self::BLOCK_NAME, 'update' => 'second'],
+        ]);
 
         $eventManager = $this->createMock(EventManager::class);
-        $dispatchedEvents = [];
-        $eventManager->method('dispatch')->willReturnCallback(function (string $eventName) use (&$dispatchedEvents) {
-            $dispatchedEvents[] = $eventName;
-        });
+        $postDispatchData = [];
+        $eventManager->method('dispatch')->willReturnCallback(
+            static function (string $eventName, array $data) use (&$postDispatchData) {
+                if ($eventName === 'loki_components_repository_post_dispatch') {
+                    $postDispatchData = array_map(
+                        static fn (ComponentUpdate $update) => $update->getComponentData(),
+                        $data['updates']
+                    );
+                }
+            }
+        );
 
         $repositoryDispatcher = ObjectManager::getInstance()->create(RepositoryDispatcher::class, [
             'eventManager' => $eventManager,
@@ -288,7 +299,8 @@ class HtmlTest extends TestCase
             'repositoryDispatcher' => $repositoryDispatcher,
         ])->execute();
 
-        $this->assertContains('loki_components_repository_post_dispatch', $dispatchedEvents);
+        $this->assertSame(['first', 'second'], $postDispatchData);
+        $this->assertSame('second', $this->getStorage()->getValue(self::BLOCK_NAME));
     }
 
     #[AppIsolation(true)]

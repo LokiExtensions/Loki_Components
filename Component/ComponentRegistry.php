@@ -36,6 +36,13 @@ class ComponentRegistry
         return $this->components[$componentName];
     }
 
+    public function hasComponentForBlock(AbstractBlock $block): bool
+    {
+        $blockName = $block->getNameInLayout();
+
+        return !empty($blockName) && isset($this->getComponentDefinitionsByName()[$blockName]);
+    }
+
     /**
      * @param AbstractBlock $block
      *

@@ -38,7 +38,7 @@ class AssignAdditionalBlockVariables implements ObserverInterface
             return;
         }
 
-        $component = $this->getComponent($block);
+        $component = $this->componentRegistry->hasComponentForBlock($block) ? $this->getComponent($block) : null;
         if ($component instanceof ComponentInterface) {
             $block = $this->addComponent($block, $component);
         }

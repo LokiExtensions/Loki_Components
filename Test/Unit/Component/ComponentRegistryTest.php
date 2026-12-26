@@ -56,6 +56,23 @@ class ComponentRegistryTest extends TestCase
         $this->getRegistry()->getComponentFromBlock($this->getBlockMock(''));
     }
 
+    public function testBlockMembershipChecksExactNamesWithoutCreatingComponents(): void
+    {
+        $xmlConfig = $this->createMock(XmlConfig::class);
+        $xmlConfig->expects($this->once())->method('getComponentDefinitions')->willReturn([
+            new ComponentDefinition('foo.bar', Component::class, '', '', '', ['baz.target']),
+        ]);
+        $factory = $this->createMock(ComponentFactory::class);
+        $factory->expects($this->never())->method('createFromDefinition');
+        $registry = new ComponentRegistry($xmlConfig, $factory, new IdConvertor());
+
+        $this->assertTrue($registry->hasComponentForBlock($this->getBlockMock('foo.bar')));
+        $this->assertFalse($registry->hasComponentForBlock($this->getBlockMock('unknown')));
+        $this->assertFalse($registry->hasComponentForBlock($this->getBlockMock('')));
+        $this->assertFalse($registry->hasComponentForBlock($this->getBlockMock('baz.target')));
+        $this->assertFalse($registry->hasComponentForBlock($this->getBlockMock('foo-bar')));
+    }
+
     public function testGetBlockNameFromElementId(): void
     {
         $registry = $this->getRegistry();

@@ -40,6 +40,10 @@ class AddHtmlAttributesToComponentBlock implements ObserverInterface
             return;
         }
 
+        if (!$this->componentRegistry->hasComponentForBlock($block)) {
+            return;
+        }
+
         $transport = $observer->getEvent()->getTransport();
         $html = trim((string)$transport->getHtml(), " \f\n\r\t\v\x00");
         if (empty($html)) {

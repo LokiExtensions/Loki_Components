@@ -48,6 +48,19 @@ class AssignAdditionalBlockVariablesTest extends TestCase
     }
 
     #[AppIsolation(true)]
+    public function testAssignsVariablesToComponentWithoutLokiTemplateOrPrefix(): void
+    {
+        $name = 'custom.registered.block';
+        $this->registerTestComponents([$this->createTestComponentDefinition($name)]);
+        $block = $this->createBlock($name, [], 'Magento_Theme::html/container.phtml');
+        $block->toHtml();
+
+        $variables = $this->getAssignedVariables($block);
+        $this->assertInstanceOf(ComponentViewModelInterface::class, $variables['viewModel'] ?? null);
+        $this->assertRendererVariablesAreAssigned($variables);
+    }
+
+    #[AppIsolation(true)]
     public function testDisallowedRenderingUsesNotRenderedTemplate(): void
     {
         $block = $this->createBlock(self::COMPONENT, ['allow_rendering' => false]);

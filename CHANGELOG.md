@@ -6,6 +6,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.13.0] - 28 December 2026
+### Changed
+- BREAKING: Storefront polling now requires a frontend DI handler registered on `PollingHandlerListing`; integrations that supply results only through controller plugins must register a handler to enable polling
+- Polling schedules the next request after the previous one settles, pauses while the page is hidden and backs off on transient failures
+- The AJAX queue is dispatched on events instead of by polling the queue
+- Faster AJAX and rendering: HTML request payloads are loaded once, response markup is parsed once, render targets are merged once, update priorities are precomputed, the component value is evaluated once per payload, and component lookups are skipped for ordinary blocks
+- Faster components store: element and block lookups are indexed and replaced components are pruned
+- Sanitized SVG icon sources are memoized
+- Removed a duplicate child renderer plugin
+
+### Added
+- Opt-in minimal lazy placeholder data, so the AJAX bootstrap payload can skip resolving initial values
+
+### Security
+- The admin form key endpoint now requires the `Loki_Components::index` ACL resource instead of the root admin resource
+
 ## [2.12.2] - 19 December 2026
 ### Fixed
 - Ship integration test base classes

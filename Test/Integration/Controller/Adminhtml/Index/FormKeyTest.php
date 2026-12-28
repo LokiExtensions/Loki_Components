@@ -9,7 +9,7 @@ use Magento\TestFramework\TestCase\AbstractBackendController;
 class FormKeyTest extends AbstractBackendController
 {
     protected $uri = 'backend/loki_components/index/formKey';
-    protected $resource = 'Magento_Backend::admin';
+    protected $resource = 'Loki_Components::index';
 
     public function testReturnsFormKeyAsJson(): void
     {

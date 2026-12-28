@@ -11,7 +11,7 @@ use Magento\Framework\Data\Form\FormKey as FormKeyData;
 
 class FormKey extends Action implements HttpGetActionInterface
 {
-    public const ADMIN_RESOURCE = 'Magento_Backend::admin';
+    public const ADMIN_RESOURCE = 'Loki_Components::index';
 
     public function __construct(
         Context $context,

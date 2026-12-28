@@ -213,7 +213,7 @@ class ComponentViewModelTest extends TestCase
 
         $filter = $this->createMock(Filter::class);
         $filter->expects($this->exactly(2))->method('filter')
-            ->willReturnCallback(static fn (ComponentInterface $component, string $value): string => trim($value));
+            ->willReturnCallback(static fn (ComponentInterface $component, string $value): string => trim($value, " \f\n\r\t\v\x00"));
 
         $validator = $this->createMock(Validator::class);
         $validator->expects($this->once())->method('validate')->with($component, 'first')

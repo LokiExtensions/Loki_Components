@@ -46,11 +46,11 @@ class ImageRendererTest extends TestCase
 
         self::assertSame(
             '<svg width="32" class="first" id="first-icon" @click="open = &quot;a&lt;b&amp;c&quot;" x-ignore=""><path id="icon"/></svg>',
-            trim($first)
+            trim($first, " \f\n\r\t\v\x00")
         );
-        self::assertSame('<svg width="48" class="second" x-ignore=""><path id="icon"/></svg>', trim($second));
-        self::assertSame('<svg width="20" class="source" x-ignore=""><path id="icon"/></svg>', trim($third));
-        self::assertSame('<svg x-ignore=""><path id="other"/></svg>', trim($other));
+        self::assertSame('<svg width="48" class="second" x-ignore=""><path id="icon"/></svg>', trim($second, " \f\n\r\t\v\x00"));
+        self::assertSame('<svg width="20" class="source" x-ignore=""><path id="icon"/></svg>', trim($third, " \f\n\r\t\v\x00"));
+        self::assertSame('<svg x-ignore=""><path id="other"/></svg>', trim($other, " \f\n\r\t\v\x00"));
         self::assertSame(['icon.svg', 'other.svg'], $reads);
     }
 
@@ -71,7 +71,7 @@ class ImageRendererTest extends TestCase
         $renderer = $this->createRenderer($directory, $this->createStub(AssetRepository::class));
 
         self::assertSame('', $renderer->getIconOutput('icon.svg'));
-        self::assertSame('<svg x-ignore=""/>', trim($renderer->getIconOutput('icon.svg')));
+        self::assertSame('<svg x-ignore=""/>', trim($renderer->getIconOutput('icon.svg'), " \f\n\r\t\v\x00"));
     }
 
     private function createRenderer(ReadInterface $directory, AssetRepository $assets): ImageRenderer

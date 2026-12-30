@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- Reload the page once when a login or customer group change during the visit made its AJAX signatures stale, instead of failing every update with "Payload was tampered with" (#8)
 
 ## [2.13.0] - 28 December 2026
 ### Changed

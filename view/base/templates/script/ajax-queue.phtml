@@ -218,6 +218,10 @@ if ($interval < 10) {
                     this.afterPostSuccess(incomingRequests);
                 })
                 .catch(error => {
+                    if (this.isStaleSignature(error) && this.reloadOnce()) {
+                        return;
+                    }
+
                     if (paymentLoad) {
                         this.showPaymentLoadError(component);
                         return;
@@ -357,6 +361,32 @@ if ($interval < 10) {
         // The form key is only sent via the X-Magento-Form-Key header, so that it does not end up in access logs
         getPostUrl() {
             return <?= /* @noEscape */ json_encode($componentUtil->getPostUrl(), $jsonFlags) ?> + '?isAjax=true';
+        },
+        /**
+         * A login or a customer group change (VAT validation) during the visit
+         * invalidates the signatures rendered into the page
+         * @param {Error & {status?: number, body?: string}} error
+         * @returns {boolean}
+         */
+        isStaleSignature(error) {
+            return error.status === 400 && (error.body || '').trim() === 'Payload was tampered with';
+        },
+        /**
+         * Reload the page to get fresh signatures, at most once per 30 seconds
+         * @returns {boolean} Whether a reload was started
+         */
+        reloadOnce() {
+            const key = 'loki-stale-signature-reload';
+            try {
+                if (Date.now() - Number(sessionStorage.getItem(key) || 0) < 30000) {
+                    return false;
+                }
+                sessionStorage.setItem(key, String(Date.now()));
+            } catch (e) {
+                return false;
+            }
+            window.location.reload();
+            return true;
         },
         getPostHeaders(formKey) {
             return {

@@ -1,6 +1,6 @@
 import {openTestPage} from '@loki/open-test-page';
 import {test, expect} from '@loki/test';
-import {configure, TEST_PAGE_HANDLES, THEMES, waitForLokiComponents} from './helpers/configure';
+import {configure, gotoTestPage, TEST_PAGE_HANDLES, THEMES, waitForLokiComponents} from './helpers/configure';
 
 declare const LokiComponentsStorage: any;
 
@@ -44,7 +44,7 @@ for (const theme of THEMES) {
         test('keeps values after a reload', async ({page}) => {
             await page.evaluate(() => LokiComponentsStorage.save('persistent', {value: 42}));
 
-            await page.reload();
+            await gotoTestPage(page);
             await waitForLokiComponents(page);
 
             expect(await page.evaluate(() => LokiComponentsStorage.load('persistent'))).toEqual({value: 42});

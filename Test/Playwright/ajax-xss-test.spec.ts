@@ -1,5 +1,5 @@
 import {test, expect} from '@loki/test';
-import {configure, getTestPageUrl, THEMES, waitForLokiComponents} from './helpers/configure';
+import {configure, gotoTestPage, THEMES, waitForLokiComponents} from './helpers/configure';
 
 declare const Alpine: any;
 
@@ -13,7 +13,7 @@ for (const theme of THEMES) {
         });
 
         test('does not execute script code injected via a query parameter', async ({page}) => {
-            const response = await page.goto(getTestPageUrl() + '&zz=' + encodeURIComponent(PAYLOAD));
+            const response = await gotoTestPage(page, {zz: PAYLOAD});
             expect(response?.status(), 'Test page response status').toBe(200);
             await waitForLokiComponents(page);
 

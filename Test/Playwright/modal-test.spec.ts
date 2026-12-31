@@ -1,6 +1,6 @@
 import {openTestPage} from '@loki/open-test-page';
 import {test, expect} from '@loki/test';
-import {configure, TEST_PAGE_HANDLES, THEMES, waitForLokiComponents} from './helpers/configure';
+import {configure, gotoTestPage, TEST_PAGE_HANDLES, THEMES, waitForLokiComponents} from './helpers/configure';
 
 declare const Alpine: any;
 
@@ -59,7 +59,7 @@ for (const theme of THEMES) {
             await page.locator('#' + MODAL_ID + ' .loki-components-test-modal-open').click();
             await expect(page.locator('#' + MODAL_ID + ' dialog')).toBeVisible();
 
-            await page.reload();
+            await gotoTestPage(page);
             await waitForLokiComponents(page);
 
             await expect(page.locator('#' + MODAL_ID + ' dialog')).toBeVisible();

@@ -1,5 +1,5 @@
 import {test, expect} from '@loki/test';
-import {configure, getTestPageUrl, THEMES} from './helpers/configure';
+import {configure, gotoTestPage, THEMES} from './helpers/configure';
 
 declare const LOKI_FORM_KEY: string;
 
@@ -19,7 +19,7 @@ for (const theme of THEMES) {
                 await route.continue();
             });
 
-            const response = await page.goto(getTestPageUrl(), {waitUntil: 'domcontentloaded'});
+            const response = await gotoTestPage(page, {}, {waitUntil: 'domcontentloaded'});
             expect(response?.status(), 'Test page response status').toBe(200);
 
             const renderedFormKey = await page.evaluate(() => LOKI_FORM_KEY);

@@ -1,4 +1,5 @@
-import {expect, Page} from '@playwright/test';
+import {Page, request, Route} from '@playwright/test';
+import {bootstrapFormKey, harnessUrl, postAction} from '@loki/helper/request';
 
 export const THEMES = ['Magento/luma', 'Hyva/default-csp'];
 
@@ -7,25 +8,34 @@ export const TEST_PAGE_HANDLES = ['loki_components_index_test'];
 export const isHyva = (theme: string): boolean => theme.startsWith('Hyva/');
 
 export async function configure(page: Page, config: object) {
-    const response = await page.request.post(
-        '/loki_functional_tests/index/configure?token=' + encodeURIComponent(getToken()),
-        {form: {config: JSON.stringify(config)}}
-    );
-
-    const body = await response.text();
-    expect(response.status(), 'Configure response: ' + body).toBe(200);
-
-    const data = JSON.parse(body);
-    expect(data.error, 'Configure error').toBeUndefined();
-    expect(data.result?.theme?.errors, 'Theme errors').toBeUndefined();
+    const context = await request.newContext({ignoreHTTPSErrors: true});
+    try {
+        await postAction(context, 'configure', config, await bootstrapFormKey(context));
+    } finally {
+        await context.dispose();
+    }
 }
 
-/**
- * URL of the Loki_FunctionalTests page with the test components of this module, usable with page.goto() options
- */
-export function getTestPageUrl(): string {
-    return '/loki_functional_tests/index/page?token=' + encodeURIComponent(getToken())
-        + '&handles=' + encodeURIComponent(TEST_PAGE_HANDLES.join(','));
+export async function gotoTestPage(
+    page: Page,
+    query: Record<string, string> = {},
+    options: Parameters<Page['goto']>[1] = {}
+) {
+    const url = harnessUrl('page', undefined, {handles: TEST_PAGE_HANDLES.join(','), ...query});
+    const authenticate = async (route: Route) => {
+        const response = await route.fetch({
+            headers: {...route.request().headers(), 'X-Loki-Test-Token': getToken()},
+            maxRedirects: 0,
+        });
+        await route.fulfill({response});
+    };
+
+    await page.route(url, authenticate);
+    try {
+        return await page.goto(url, options);
+    } finally {
+        await page.unroute(url, authenticate);
+    }
 }
 
 export async function waitForLokiComponents(page: Page) {

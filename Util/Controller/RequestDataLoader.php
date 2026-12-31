@@ -8,6 +8,7 @@ use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\DataObject;
 use RuntimeException;
+use Loki\Components\Exception\StaleSignatureException;
 use Loki\Components\Util\Ajax;
 use Loki\Components\Util\Security\AjaxSignature;
 
@@ -79,9 +80,17 @@ class RequestDataLoader
 
         $isValid = $this->ajaxSignature->verify($input, (string)($data['signature'] ?? ''));
 
-        if (false === $isValid) {
-            throw new RuntimeException('Payload was tampered with');
+        if (true === $isValid) {
+            return;
         }
+
+        $scopeHash = $data['scopeHash'] ?? null;
+        if (is_string($scopeHash) && $scopeHash !== ''
+            && false === hash_equals($this->ajaxSignature->getScopeHash($input), $scopeHash)) {
+            throw new StaleSignatureException('Payload signature is outdated');
+        }
+
+        throw new RuntimeException('Payload was tampered with');
     }
 
     public function mergeRequestParams(): void

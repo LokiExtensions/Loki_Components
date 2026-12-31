@@ -12,6 +12,7 @@ use Loki\Components\Test\Integration\Traits\RegisterTestComponents;
 use Loki\Components\Util\Controller\LayoutLoader;
 use Loki\Components\Util\Security\AjaxSignature;
 use Magento\Customer\Model\Session as CustomerSession;
+use Magento\Customer\Test\Fixture\Customer as CustomerFixture;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
@@ -24,6 +25,8 @@ use Magento\Framework\Message\ManagerInterface as MessageManager;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\AppIsolation;
 use Magento\TestFramework\Fixture\Config as ConfigFixture;
+use Magento\TestFramework\Fixture\DataFixture;
+use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Exception;
@@ -442,6 +445,31 @@ class HtmlTest extends TestCase
 
         $this->assertSame(400, $response->getHttpResponseCode());
         $this->assertStringContainsString('Payload was tampered with', (string)$response->getBody());
+    }
+
+    #[AppIsolation(true)]
+    #[DataFixture(CustomerFixture::class, as: 'customer')]
+    public function testAsksToReloadWhenTheSignatureIsStaleAfterLogin(): void
+    {
+        $this->prepareRequest([self::DUMMY1], [['blockName' => self::DUMMY1, 'update' => 'foo']]);
+
+        $objectManager = ObjectManager::getInstance();
+        $request = $objectManager->get(HttpRequest::class);
+        $payload = json_decode((string)$request->getContent(), true);
+        $payload['scopeHash'] = $objectManager->get(AjaxSignature::class)->getScopeHash([]);
+        $request->setContent((string)json_encode($payload));
+        $customer = DataFixtureStorageManager::getStorage()->get('customer');
+        $this->assertTrue($objectManager->get(CustomerSession::class)->loginById($customer->getId()));
+
+        $response = $this->executeController();
+
+        $this->assertSame(409, $response->getHttpResponseCode());
+        $data = json_decode((string)$response->getBody(), true);
+        $this->assertTrue($data['reload']);
+        $this->assertSame('This page is outdated. Please reload the page.', $data['message']);
+        $formKey = $objectManager->get(FormKey::class)->getFormKey();
+        $this->assertSame($formKey, $response->getHeader('X-Magento-Form-Key')->getFieldValue());
+        $this->assertFalse($this->getStorage()->hasValue(self::DUMMY1));
     }
 
     #[AppIsolation(true)]

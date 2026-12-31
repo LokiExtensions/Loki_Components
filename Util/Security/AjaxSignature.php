@@ -26,6 +26,8 @@ class AjaxSignature
 
     private const KEY_PURPOSE = 'loki_components_ajax_signature';
 
+    private const SCOPE_KEY_PURPOSE = 'loki_components_ajax_scope';
+
     public function __construct(
         private readonly DeploymentConfig $deploymentConfig,
         private readonly AppState $appState,
@@ -40,7 +42,22 @@ class AjaxSignature
         return hash_hmac(
             'sha256',
             $this->buildPayload($data),
-            $this->getSigningKey()
+            $this->getSigningKey(self::KEY_PURPOSE)
+        );
+    }
+
+    /**
+     * Fingerprint of the scope a signature is bound to. It tells an outdated signature apart from a tampered payload
+     * and grants no access by itself.
+     */
+    public function getScopeHash(array $data): string
+    {
+        $areaCode = $this->getAreaCode();
+
+        return hash_hmac(
+            'sha256',
+            $this->encode($this->getScope($this->getBinding($data, $areaCode), $areaCode)),
+            $this->getSigningKey(self::SCOPE_KEY_PURPOSE)
         );
     }
 
@@ -57,7 +74,14 @@ class AjaxSignature
         unset($data['binding'], $data['scope']);
 
         $data['binding'] = $binding;
-        $data['scope'] = [
+        $data['scope'] = $this->getScope($binding, $areaCode);
+
+        return $this->encode($data);
+    }
+
+    private function getScope(string $binding, string $areaCode): array
+    {
+        $scope = [
             'area' => $areaCode,
             'store' => $this->getStoreCode(),
             'logged_in' => (bool)$this->httpContext->getValue(CustomerContext::CONTEXT_AUTH),
@@ -65,9 +89,14 @@ class AjaxSignature
         ];
 
         if ($binding === self::BINDING_SESSION) {
-            $data['scope']['session'] = hash('sha256', (string)$this->formKey->getFormKey());
+            $scope['session'] = hash('sha256', (string)$this->formKey->getFormKey());
         }
 
+        return $scope;
+    }
+
+    private function encode(array $data): string
+    {
         return json_encode($data, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 
@@ -83,14 +112,14 @@ class AjaxSignature
         return self::BINDING_SESSION;
     }
 
-    private function getSigningKey(): string
+    private function getSigningKey(string $purpose): string
     {
         $cryptKey = (string)$this->deploymentConfig->get('crypt/key');
         if ($cryptKey === '') {
             throw new RuntimeException('No crypt key configured');
         }
 
-        return hash_hmac('sha256', self::KEY_PURPOSE, $cryptKey);
+        return hash_hmac('sha256', $purpose, $cryptKey);
     }
 
     private function getAreaCode(): string

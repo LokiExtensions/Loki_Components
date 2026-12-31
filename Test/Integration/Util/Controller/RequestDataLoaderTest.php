@@ -4,11 +4,15 @@ namespace Loki\Components\Test\Integration\Util\Controller;
 
 use Laminas\Http\Headers;
 use Laminas\Stdlib\Parameters;
+use Loki\Components\Exception\StaleSignatureException;
 use Loki\Components\Util\Controller\RequestDataLoader;
 use Loki\Components\Util\Security\AjaxSignature;
+use Magento\Customer\Model\Context as CustomerContext;
+use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\TestFramework\Fixture\AppArea;
+use Magento\TestFramework\Fixture\AppIsolation;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -68,6 +72,70 @@ class RequestDataLoaderTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Payload was tampered with');
         $requestDataLoader->load();
+    }
+
+    #[AppIsolation(true)]
+    public function testLoadWithSignatureThatIsStaleAfterLogin()
+    {
+        $requestData = $this->getScopedRequestData();
+        $this->logIn();
+
+        $requestDataLoader = $this->getRequestDataLoader($requestData, $this->getValidHeaders());
+        $this->expectException(StaleSignatureException::class);
+        $requestDataLoader->load();
+    }
+
+    public function testLoadWithTamperedPayloadAndUnchangedScope()
+    {
+        $requestData = $this->getScopedRequestData();
+        $requestData['handles'] = ['tampered_handle'];
+
+        $this->assertTampered($requestData);
+    }
+
+    #[AppIsolation(true)]
+    public function testLoadWithChangedScopeAndWithoutScopeHash()
+    {
+        $requestData = $this->getScopedRequestData();
+        unset($requestData['scopeHash']);
+        $this->logIn();
+
+        $this->assertTampered($requestData);
+    }
+
+    public function testLoadWithInvalidScopeHashType()
+    {
+        $requestData = $this->getScopedRequestData();
+        $requestData['handles'] = ['tampered_handle'];
+        $requestData['scopeHash'] = ['foo'];
+
+        $this->assertTampered($requestData);
+    }
+
+    private function getScopedRequestData(): array
+    {
+        $requestData = $this->getSignedRequestData([]);
+        $requestData['scopeHash'] = $this->getAjaxSignature()->getScopeHash([]);
+
+        return $requestData;
+    }
+
+    private function logIn(): void
+    {
+        ObjectManager::getInstance()->get(HttpContext::class)->setValue(CustomerContext::CONTEXT_AUTH, true, false);
+    }
+
+    private function assertTampered(array $requestData): void
+    {
+        $requestDataLoader = $this->getRequestDataLoader($requestData, $this->getValidHeaders());
+
+        try {
+            $requestDataLoader->load();
+            $this->fail('Expected the payload to be rejected');
+        } catch (RuntimeException $exception) {
+            $this->assertNotInstanceOf(StaleSignatureException::class, $exception);
+            $this->assertSame('Payload was tampered with', $exception->getMessage());
+        }
     }
 
     public function testLoadWithPublicSignature()

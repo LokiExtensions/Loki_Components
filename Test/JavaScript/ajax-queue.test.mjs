@@ -25,6 +25,83 @@ function setup(t) {
     return {queue, flush, sent, tick: ms => t.mock.timers.tick(ms)};
 }
 
+const source = template.slice(template.indexOf('const LokiAjaxQueue = {'), template.indexOf('LokiAjaxQueue.run();'))
+    .replace(/<\?(php|=)[\s\S]*?\?>/g, '0');
+
+function setupPost(t, {status = 409, body = '{"reload": true, "message": "Outdated"}', lastReload} = {}) {
+    const storage = new Map(lastReload === undefined ? [] : [['loki-stale-signature-reload', String(lastReload)]]);
+    const reload = t.mock.fn();
+    const messages = [];
+    const fetch = t.mock.fn(async () => ({
+        ok: status < 300,
+        status,
+        statusText: 'Error',
+        headers: {get: () => null},
+        text: async () => body,
+    }));
+    const queue = runInNewContext(`${source}\nLokiAjaxQueue`, {
+        document: {addEventListener() {}, dispatchEvent() {}},
+        CustomEvent: class {},
+        LokiComponentsLogger: {error() {}},
+        Alpine: {store: () => ({addErrorMessage: message => messages.push(message)})},
+        window: {location: {reload}},
+        sessionStorage: {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value)},
+        fetch,
+        FormData,
+        performance,
+        setTimeout,
+        clearTimeout,
+    });
+    queue.getFormKey = () => 'formkey';
+    queue.getPostUrl = () => '/loki_components/index/html';
+    queue.buildRequestBody = () => '{}';
+
+    return {queue, reload, messages, fetch};
+}
+
+function postingComponent() {
+    return component({beforePost() {}, afterPostSuccess() {}, afterPostFinally() {}});
+}
+
+test('reloads on the reload signal and sends nothing after it', async t => {
+    const {queue, reload, messages, fetch} = setupPost(t);
+    const first = queue.postExclusive([{component: postingComponent(), update: 'first'}]);
+    const second = queue.postExclusive([{component: postingComponent(), update: 'second'}]);
+    void second;
+    await first;
+    queue.add(postingComponent(), 'third');
+    await queue.postQueue();
+
+    assert.equal(reload.mock.callCount(), 1);
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.deepEqual(messages, []);
+});
+
+test('shows the message instead of reloading twice within 30 seconds', async t => {
+    const {queue, reload, messages} = setupPost(t, {lastReload: Date.now() - 1000});
+    await queue.postExclusive([{component: postingComponent(), update: 'first'}]);
+
+    assert.equal(reload.mock.callCount(), 0);
+    assert.deepEqual(messages, ['Outdated']);
+});
+
+test('reloads again once 30 seconds have passed', async t => {
+    const {queue, reload} = setupPost(t, {lastReload: Date.now() - 30_001});
+    await queue.postExclusive([{component: postingComponent(), update: 'first'}]);
+
+    assert.equal(reload.mock.callCount(), 1);
+});
+
+for (const [status, body] of [[400, 'Payload was tampered with'], [409, 'Conflict'], [409, '{"reload": false}'], [500, '{"reload": true}']]) {
+    test(`does not reload on HTTP ${status} with body ${body}`, async t => {
+        const {queue, reload} = setupPost(t, {status, body});
+        await queue.postExclusive([{component: postingComponent(), update: 'first'}]);
+
+        assert.equal(reload.mock.callCount(), 0);
+        assert.equal(queue.reloading, false);
+    });
+}
+
 function component(options = {}) {
     return {lazyUpdate: false, beforePost() {}, ...options};
 }

@@ -165,6 +165,13 @@ class ComponentUtil implements ArgumentInterface
         );
     }
 
+    public function getScopeHash(AbstractBlock $block): string
+    {
+        return $this->ajaxSignature->getScopeHash(
+            $this->getComponentUpdateData($block)
+        );
+    }
+
     public function getPostUrl(): string
     {
         return $this->urlFactory->create()->getUrl('loki_components/index/html');

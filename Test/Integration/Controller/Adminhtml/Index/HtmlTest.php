@@ -447,6 +447,29 @@ class HtmlTest extends TestCase
         $this->assertStringContainsString('Not a valid request', (string)$response->getBody());
     }
 
+    #[AppIsolation(true)]
+    public function testAsksToReloadWhenTheSignatureIsStaleAfterFormKeyChange(): void
+    {
+        $this->prepareRequest([['blockName' => self::BLOCK_NAME, 'update' => 'foo']]);
+
+        $objectManager = ObjectManager::getInstance();
+        $request = $this->getRequest();
+        $payload = json_decode((string)$request->getContent(), true);
+        $payload['scopeHash'] = $objectManager->get(AjaxSignature::class)->getScopeHash([]);
+        $request->setContent((string)json_encode($payload));
+        $objectManager->get(FormKey::class)->set('abcdefghijklmnop');
+
+        $result = $this->getController(true)->execute();
+        $response = $objectManager->create(HttpResponse::class);
+        $result->renderResult($response);
+
+        $this->assertSame(409, $response->getHttpResponseCode());
+        $data = json_decode((string)$response->getBody(), true);
+        $this->assertTrue($data['reload']);
+        $this->assertSame('abcdefghijklmnop', $response->getHeader('X-Magento-Form-Key')->getFieldValue());
+        $this->assertFalse($this->getStorage()->hasValue(self::BLOCK_NAME));
+    }
+
     private function getControllerWithMessageManager(MessageManager $messageManager): Html
     {
         $authorization = $this->createMock(AuthorizationInterface::class);

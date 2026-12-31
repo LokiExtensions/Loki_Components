@@ -35,7 +35,9 @@ use Loki\Components\Exception\NoComponentFoundException;
 use Loki\Components\Exception\RedirectException;
 use Loki\Components\Util\Controller\AdminAclResolver;
 use Loki\Components\Util\Controller\AllowedTargets;
+use Loki\Components\Exception\StaleSignatureException;
 use Loki\Components\Util\Controller\FormKeyHeader;
+use Magento\Framework\Data\Form\FormKey;
 use Loki\Components\Util\Controller\LayoutLoader;
 use Loki\Components\Util\Controller\RepositoryDispatcher;
 use Loki\Components\Util\Controller\RenderFlag;
@@ -67,7 +69,8 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
         private readonly AllowedTargets $allowedTargets,
         private readonly AdminAclResolver $adminAclResolver,
         private readonly FormKeyHeader $formKeyHeader,
-        private readonly RedirectUrl $redirectUrl
+        private readonly RedirectUrl $redirectUrl,
+        private readonly FormKey $formKey
     ) {
         parent::__construct($context);
     }
@@ -76,6 +79,8 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
     {
         try {
             $data = $this->requestDataLoader->loadAndMergeRequestParams();
+        } catch (StaleSignatureException) {
+            return $this->getStaleSignatureResult();
         } catch (RuntimeException $exception) {
             return $this->getInvalidRequestResult($exception->getMessage());
         }
@@ -204,6 +209,19 @@ class Html extends Action implements HttpPostActionInterface, CsrfAwareActionInt
         $htmlResult->setContents($html);
 
         return $htmlResult;
+    }
+
+    private function getStaleSignatureResult(): JsonResult
+    {
+        $json = $this->jsonResultFactory->create();
+        $json->setHttpResponseCode(409);
+        $json->setHeader('X-Magento-Form-Key', $this->formKey->getFormKey());
+        $json->setData([
+            'reload' => true,
+            'message' => (string)__('This page is outdated. Please reload the page.'),
+        ]);
+
+        return $json;
     }
 
     private function getJsonRedirect(RedirectException $redirectException): JsonResult

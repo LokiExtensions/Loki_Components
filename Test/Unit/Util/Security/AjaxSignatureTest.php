@@ -204,6 +204,53 @@ class AjaxSignatureTest extends TestCase
         $this->assertFalse($ajaxSignature->verify($tamperedData, $signature));
     }
 
+    public function testScopeHashChangesWithEveryPartOfTheScope(): void
+    {
+        $hash = $this->getAjaxSignature('secret')->getScopeHash(self::DATA);
+
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $hash);
+        $this->assertSame($hash, $this->getAjaxSignature('secret')->getScopeHash(self::DATA));
+
+        $others = [
+            'area' => $this->getAjaxSignature('secret', 'adminhtml'),
+            'store' => $this->getAjaxSignature('secret', storeCode: 'nl'),
+            'login' => $this->getAjaxSignature('secret', isLoggedIn: true),
+            'group' => $this->getAjaxSignature('secret', customerGroupId: 2),
+            'form key' => $this->getAjaxSignature('secret', formKey: 'formkey2'),
+            'crypt key' => $this->getAjaxSignature('other'),
+        ];
+        foreach ($others as $name => $other) {
+            $this->assertNotSame($hash, $other->getScopeHash(self::DATA), $name);
+        }
+    }
+
+    public function testScopeHashDoesNotDependOnTheSignedData(): void
+    {
+        $ajaxSignature = $this->getAjaxSignature('secret');
+
+        $this->assertSame(
+            $ajaxSignature->getScopeHash(self::DATA),
+            $ajaxSignature->getScopeHash(['handles' => ['customer_account'], 'scope' => ['area' => 'adminhtml']])
+        );
+    }
+
+    public function testPublicScopeHashIsNotBoundToTheSession(): void
+    {
+        $data = [...self::DATA, 'binding' => 'public'];
+
+        $this->assertSame(
+            $this->getAjaxSignature('secret', formKey: 'formkey1')->getScopeHash($data),
+            $this->getAjaxSignature('secret', formKey: 'formkey2')->getScopeHash($data)
+        );
+    }
+
+    public function testScopeHashIsNotUsableAsSignature(): void
+    {
+        $ajaxSignature = $this->getAjaxSignature('secret');
+
+        $this->assertFalse($ajaxSignature->verify([], $ajaxSignature->getScopeHash([])));
+    }
+
     private function getAjaxSignature(
         string $cryptKey,
         ?string $areaCode = 'frontend',

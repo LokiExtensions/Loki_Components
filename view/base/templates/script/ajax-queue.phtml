@@ -62,6 +62,7 @@ if ($interval < 10) {
         flushTimer: null,
         loading: false,
         posting: false,
+        reloading: false,
         activeElementId: false,
         inputTimestamps: {},
         add(component, update) {
@@ -117,7 +118,7 @@ if ($interval < 10) {
             document.dispatchEvent(new CustomEvent('loki-components.ajax.loading', {detail: loading}));
         },
         drain() {
-            if (this.posting) {
+            if (this.posting || this.reloading) {
                 return;
             }
 
@@ -146,7 +147,7 @@ if ($interval < 10) {
             }, Math.ceil(remaining));
         },
         async postQueue() {
-            if (this.posting) {
+            if (this.posting || this.reloading) {
                 return;
             }
 
@@ -363,13 +364,21 @@ if ($interval < 10) {
             return <?= /* @noEscape */ json_encode($componentUtil->getPostUrl(), $jsonFlags) ?> + '?isAjax=true';
         },
         /**
-         * A login or a customer group change (VAT validation) during the visit
-         * invalidates the signatures rendered into the page
+         * The server asks for a reload when a login or a customer group change (VAT validation) during the visit
+         * has invalidated the signatures rendered into the page
          * @param {Error & {status?: number, body?: string}} error
          * @returns {boolean}
          */
         isStaleSignature(error) {
-            return error.status === 400 && (error.body || '').trim() === 'Payload was tampered with';
+            if (error.status !== 409) {
+                return false;
+            }
+
+            try {
+                return JSON.parse(error.body).reload === true;
+            } catch (e) {
+                return false;
+            }
         },
         /**
          * Reload the page to get fresh signatures, at most once per 30 seconds
@@ -385,6 +394,7 @@ if ($interval < 10) {
             } catch (e) {
                 return false;
             }
+            this.reloading = true;
             window.location.reload();
             return true;
         },
@@ -434,6 +444,10 @@ if ($interval < 10) {
                 ...componentData,
                 updates: this.getUpdates(requests),
                 targets: this.getTargets(requests),
+                scopeHash: <?= /* @noEscape */ json_encode(
+                    $componentUtil->getScopeHash($block),
+                    $jsonFlags
+                ) ?>,
                 signature: <?= /* @noEscape */ json_encode(
                     $componentUtil->getSignature($block),
                     $jsonFlags

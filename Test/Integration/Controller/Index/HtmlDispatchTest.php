@@ -4,6 +4,7 @@ namespace Loki\Components\Test\Integration\Controller\Index;
 
 use Loki\Components\Test\Integration\LokiComponentsTestCase;
 use Loki\Components\Util\Security\AjaxSignature;
+use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\Data\Form\FormKey;
@@ -82,6 +83,21 @@ class HtmlDispatchTest extends LokiComponentsTestCase
 
         $this->assertStringNotOccursOnPage(self::TARGET);
         $this->assertNotSame(200, $this->getHttpResponse()->getHttpResponseCode() ?? 200);
+    }
+
+    #[AppIsolation(true)]
+    public function testAsksToReloadWhenTheCustomerGroupChangedAfterRendering(): void
+    {
+        $body = $this->buildSignedBody();
+        $body['scopeHash'] = $this->getObjectManager()->get(AjaxSignature::class)->getScopeHash($body);
+
+        // The VAT validation of Magento changes the group on the session in the same way
+        $this->getObjectManager()->get(CustomerSession::class)->setCustomerGroupId(2);
+        $this->dispatchHtmlRequest($body);
+
+        $this->assertSame(409, $this->getHttpResponse()->getHttpResponseCode());
+        $this->assertTrue(json_decode($this->getResponseBody(), true)['reload']);
+        $this->assertStringNotOccursOnPage(self::TARGET);
     }
 
     private function dispatchHtmlRequest(array $body, ?string $formKeyHeader = null): void

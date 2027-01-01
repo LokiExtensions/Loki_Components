@@ -273,7 +273,7 @@ if ($interval < 10) {
             let {response, html} = await fetchHtml(this.getFormKey());
 <?php if ($initFormKeyCookie): ?>
             const replacementKey = response.headers.get('x-magento-form-key');
-            if (paymentLoad && response.status === 400 && html.trim() === 'Invalid Form Key. Please refresh the page'
+            if (response.status === 400 && html.trim() === 'Invalid Form Key. Please refresh the page'
                 && replacementKey && /^[a-zA-Z0-9]{16}$/.test(replacementKey)) {
                 this.setFormKey(replacementKey);
                 const keyCount = document.cookie.split(';')

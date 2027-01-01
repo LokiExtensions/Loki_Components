@@ -40,7 +40,7 @@ function setupPost(t, {status = 409, body = '{"reload": true, "message": "Outdat
         text: async () => body,
     }));
     const queue = runInNewContext(`${source}\nLokiAjaxQueue`, {
-        document: {addEventListener() {}, dispatchEvent() {}},
+        document: {cookie: '', addEventListener() {}, dispatchEvent() {}},
         CustomEvent: class {},
         LokiComponentsLogger: {error() {}},
         Alpine: {store: () => ({addErrorMessage: message => messages.push(message)})},
@@ -223,4 +223,28 @@ test('rejects a failed exclusive call and continues draining', async t => {
     assert.deepEqual(starts, ['fail', 'next']);
     await next;
     assert.equal(queue.posting, false);
+});
+
+test('retries any update once with the form key that the server replaced', async t => {
+    const {queue, fetch, messages} = setupPost(t);
+    const keys = [];
+    queue.setFormKey = key => keys.push(key);
+    const respond = (status, body) => ({
+        ok: status < 300,
+        status,
+        statusText: 'Error',
+        headers: {get: () => 'abcdefgh12345678'},
+        text: async () => body,
+    });
+    const sentKeys = [];
+    fetch.mock.mockImplementation(async (url, {headers}) => {
+        sentKeys.push(headers['X-Magento-Form-Key']);
+
+        return respond(400, 'Invalid Form Key. Please refresh the page');
+    });
+
+    await queue.postExclusive([{component: postingComponent(), update: 'first'}]);
+
+    assert.deepEqual(sentKeys, ['formkey', 'abcdefgh12345678']);
+    assert.deepEqual(messages, ['Invalid Form Key. Please refresh the page']);
 });

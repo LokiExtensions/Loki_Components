@@ -467,7 +467,17 @@ if ($interval < 10) {
             }
 
             if (this.isSafeRedirectUrl(data.redirect)) {
-                document.location.assign(data.redirect);
+                this.redirect(data.redirect);
+            }
+        },
+        redirect(url) {
+            const event = new CustomEvent('loki-components.ajax.before-redirect', {
+                cancelable: true,
+                detail: {url}
+            });
+
+            if (document.dispatchEvent(event)) {
+                document.location.assign(url);
             }
         },
         isSafeRedirectUrl(url) {

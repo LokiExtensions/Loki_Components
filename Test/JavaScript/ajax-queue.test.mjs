@@ -248,3 +248,52 @@ test('retries any update once with the form key that the server replaced', async
     assert.deepEqual(sentKeys, ['formkey', 'abcdefgh12345678']);
     assert.deepEqual(messages, ['Invalid Form Key. Please refresh the page']);
 });
+
+function setupRedirect({cancel}) {
+    const assign = [];
+    const events = [];
+    const queue = runInNewContext(`${source}\nLokiAjaxQueue`, {
+        document: {
+            addEventListener() {},
+            dispatchEvent(event) {
+                events.push(event);
+                return !cancel;
+            },
+            location: {assign: url => assign.push(url)},
+        },
+        CustomEvent: class {
+            constructor(type, options) {
+                Object.assign(this, {type}, options);
+            }
+        },
+        window: {location: {href: 'https://shop.test/checkout'}},
+        URL,
+    });
+
+    return {queue, assign, events};
+}
+
+test('announces a redirect before following it', () => {
+    const {queue, assign, events} = setupRedirect({cancel: false});
+    queue.handleJson({redirect: 'https://shop.test/pay'});
+
+    assert.deepEqual(assign, ['https://shop.test/pay']);
+    assert.equal(events[0].type, 'loki-components.ajax.before-redirect');
+    assert.equal(events[0].cancelable, true);
+    assert.equal(events[0].detail.url, 'https://shop.test/pay');
+});
+
+test('does not follow a redirect that a listener cancels', () => {
+    const {queue, assign} = setupRedirect({cancel: true});
+    queue.handleJson({redirect: 'https://shop.test/pay'});
+
+    assert.deepEqual(assign, []);
+});
+
+test('follows the redirect of an expired session without announcing it', () => {
+    const {queue, assign, events} = setupRedirect({cancel: true});
+    queue.handleJson({ajaxExpired: true, ajaxRedirect: 'https://shop.test/login'});
+
+    assert.deepEqual(assign, ['https://shop.test/login']);
+    assert.deepEqual(events, []);
+});

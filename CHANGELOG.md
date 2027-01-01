@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.13.2] - 01 January 2027
+### Fixed
+- A component update rejected with "Invalid Form Key" after logging in is now retried once with the server's form key, instead of showing an error.
+
 ## [2.13.1] - 31 December 2026
 ### Fixed
 - Reload the page once when a login or customer group change during the visit made its AJAX signatures stale, instead of failing every update with "Payload was tampered with" (#8)

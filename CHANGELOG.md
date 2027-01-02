@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.14.0] - 02 January 2027
+### Added
+- A cancelable `loki-components.ajax.before-redirect` event is dispatched before an AJAX response redirect is followed, so integrations can take over.
+
 ## [2.13.2] - 01 January 2027
 ### Fixed
 - A component update rejected with "Invalid Form Key" after logging in is now retried once with the server's form key, instead of showing an error.
